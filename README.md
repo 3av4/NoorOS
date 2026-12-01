@@ -30,7 +30,7 @@ The project uses relative asset paths for project Pages. GitHub Pages is static 
 
 ## Compatibility and scope
 
-The layout is responsive and uses safe-area insets. Current Chrome, Edge, Firefox, and Safari should support the core UI; OPFS, persistent storage, installation, and offline support vary by browser and context. These browsers and device sizes have not yet been exhaustively tested. There is no native OS kernel, POSIX shell, chess engine, game center, advanced window manager, encrypted multiuser storage, full NovaStudio, or personal proxy. `Nova Studio` now includes a small one-way visual builder for headings, text and counters; it is not the requested full visual builder or IDE. Installed apps have no persistent app data or NovaAPI. See `CHANGELOG.md` for the current scope.
+The layout is responsive and uses safe-area insets. Current Chrome, Edge, Firefox, and Safari should support the core UI; OPFS, persistent storage, installation, and offline support vary by browser and context. These browsers and device sizes have not yet been exhaustively tested. There is no native OS kernel, POSIX shell, chess engine, game center, advanced window manager, encrypted multiuser storage, full NovaStudio, or personal proxy. `Nova Studio` now includes a small one-way visual builder for headings, text and counters; it is not the requested full visual builder or IDE. Installed apps have a limited `Nova.storage` API, but not the full NovaAPI. See `CHANGELOG.md` for the current scope.
 
 ## License
 
@@ -39,3 +39,7 @@ MIT; see `LICENSE`. Build-time tools are installed locally through npm under the
 ### Temporary branch preview
 
 The current GitHub Pages configuration serves the root of the working branch, not a GitHub Actions artifact. The checked-in `preview/` directory is a built snapshot; the root page redirects to it on `3av4.github.io`. After changing the application, run `npm run build`, replace the contents of `preview/` with the contents of `dist/`, and push this branch to refresh the preview. This snapshot is a workaround for the current Pages configuration, not an automatic production deployment. An administrator can switch Pages to GitHub Actions to use the workflow described above instead.
+
+## App storage API
+
+Installed apps run in an iframe without `allow-same-origin`. The host injects a small promise-based API: `await Nova.storage.get(key)`, `await Nova.storage.set(key, value)` and `await Nova.storage.remove(key)`. Values are strings; keys allow letters, digits, underscores, dots and hyphens. Each app has its own storage namespace. Limits are 64 keys, 4096 characters per value, 65536 characters total and 120 requests per minute per running frame. The host checks the source of every message and validates requests. The generated visual counter uses this API when installed; its Studio preview and exported standalone HTML use temporary in-memory state. Uninstall attempts to remove the namespace and reports a deletion failure. Storage is not encrypted and can be evicted by the browser. The sandbox is not a CPU or memory quota, and installed code can still access the network; do not install untrusted HTML.

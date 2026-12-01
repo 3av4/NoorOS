@@ -4,6 +4,7 @@ import { createStorage } from './storage';
 import { calculate } from './calculator';
 import { createTemplate, studioTemplates, type TemplateId } from './studio-templates';
 import { mountVisualBuilder } from './visual-builder';
+import { attachAppBridge } from './app-bridge';
 
 async function boot() {
 type App = 'custom' | 'calculator' | 'notes' | 'tasks' | 'studio' | 'settings' | 'about';
@@ -55,10 +56,12 @@ const apps: App[] = ['notes', 'tasks', 'calculator', 'studio', 'settings'];
 let current: App | null = null;
 let selectedAppId: string | null = null;
 let previousFocus: HTMLElement | null = null;
+let disposeCurrentApp: (() => void) | null = null;
 function appButton(app: App, large = false) {
   return `<button class="app-tile ${large ? 'large' : ''}" data-open="${app}" aria-label="${appName(app)}"><span class="app-icon ${app}">${icon(app, large ? 27 : 23)}</span><span>${appName(app)}</span></button>`;
 }
 function renderShell() {
+  disposeCurrentApp?.(); disposeCurrentApp = null;
   document.documentElement.lang = state.language;
   document.documentElement.dir = state.language === 'ar' ? 'rtl' : 'ltr';
   document.documentElement.dataset.theme = state.theme;
@@ -100,8 +103,9 @@ function toast(message: string) {
   el.textContent = message; el.classList.add('visible');
   window.setTimeout(() => el.classList.remove('visible'), 3500);
 }
-function closeApp() { current = null; const target = root!.querySelector('#modal-root'); if (target) target.innerHTML = ''; updateTaskSummary(); if (previousFocus?.isConnected) previousFocus.focus(); previousFocus = null; }
+function closeApp() { disposeCurrentApp?.(); disposeCurrentApp = null; current = null; const target = root!.querySelector('#modal-root'); if (target) target.innerHTML = ''; updateTaskSummary(); if (previousFocus?.isConnected) previousFocus.focus(); previousFocus = null; }
 function openApp(app: App) {
+  disposeCurrentApp?.(); disposeCurrentApp = null;
   if (!current && document.activeElement instanceof HTMLElement) previousFocus = document.activeElement;
   current = app;
   const target = root!.querySelector<HTMLDivElement>('#modal-root'); if (!target) return;
@@ -116,10 +120,11 @@ function renderApp(app: App) {
   if (app === 'custom') {
     const selected = state.installedApps.find(item => item.id === selectedAppId);
     if (!selected) { closeApp(); return; }
-    body.innerHTML = `<p class="custom-notice">${t('Runs locally in an isolated frame. App data is temporary and resets when closed.', 'يعمل محلياً داخل إطار معزول. بيانات التطبيق مؤقتة وتُحذف عند الإغلاق.')}</p><iframe class="custom-frame" title="${escapeHtml(selected.name)}" sandbox="allow-scripts"></iframe><button class="secondary-button uninstall-app">${t('Uninstall', 'إلغاء التثبيت')}</button>`;
-    body.querySelector<HTMLIFrameElement>('iframe')!.srcdoc = selected.html;
+    body.innerHTML = `<p class="custom-notice">${t('Runs in an isolated frame. Apps can save data using Nova.storage; other state may reset on close.', 'يعمل داخل إطار معزول. يمكن للتطبيق حفظ البيانات عبر Nova.storage؛ قد تُفقد الحالات الأخرى عند الإغلاق.')}</p><iframe class="custom-frame" title="${escapeHtml(selected.name)}" sandbox="allow-scripts"></iframe><button class="secondary-button uninstall-app">${t('Uninstall', 'إلغاء التثبيت')}</button>`;
+    const bridge = attachAppBridge(body.querySelector<HTMLIFrameElement>('iframe')!, selected.html, storage, selected.id);
+    disposeCurrentApp = bridge.dispose;
     body.querySelector<HTMLButtonElement>('.uninstall-app')!.addEventListener('click', async event => {
-      if (!window.confirm(t('Uninstall this app? Its saved HTML will be removed.', 'إلغاء تثبيت التطبيق؟ سيُحذف ملف HTML المحفوظ.'))) return;
+      if (!window.confirm(t('Uninstall this app? Its saved HTML and app data will be removed.', 'إلغاء تثبيت التطبيق؟ سيُحذف ملف HTML وبيانات التطبيق المحفوظة.'))) return;
       const button = event.currentTarget as HTMLButtonElement;
       button.disabled = true;
       const index = state.installedApps.findIndex(item => item.id === selected.id);
@@ -129,7 +134,11 @@ function renderApp(app: App) {
         state.installedApps.splice(index, 0, selected);
         button.disabled = false; return;
       }
+      bridge.dispose();
+      let dataDeleted = true;
+      try { await bridge.clear(); } catch { dataDeleted = false; }
       if (body.isConnected) { closeApp(); renderShell(); }
+      if (!dataDeleted) toast(t('App removed, but its local data could not be deleted', 'حُذف التطبيق لكن تعذر حذف بياناته المحلية'));
     });
   } else if (app === 'notes') {
     body.innerHTML = `<div class="app-intro"><span class="section-kicker">${t('A PLACE TO THINK', 'مساحة للتفكير')}</span><h2>${t('A note to yourself.', 'ملاحظة لنفسك.')}</h2><p>${t('Your thoughts are saved on this device as you write.', 'تُحفظ أفكارك على هذا الجهاز أثناء الكتابة.')}</p></div><textarea class="notes-editor" aria-label="${t('Your notes', 'ملاحظاتك')}" placeholder="${t('Start writing something...', 'ابدأ الكتابة...')}"></textarea><div class="save-caption">${icon('spark', 14)} ${t(storageReadFailed ? 'Storage unavailable; changes cannot be saved' : storage.name === 'Memory' ? 'Temporary: changes are lost when the page closes' : 'Saved locally on this device', storageReadFailed ? 'التخزين غير متاح؛ لا يمكن حفظ التغييرات' : storage.name === 'Memory' ? 'مؤقت: ستفقد التغييرات عند إغلاق الصفحة' : 'محفوظة محلياً على هذا الجهاز')}</div>`;
@@ -169,7 +178,7 @@ function renderApp(app: App) {
       input.focus();
     }));
   } else if (app === 'studio') {
-    body.innerHTML = `<div class="app-intro"><span class="section-kicker">${t('A SMALL CANVAS', 'مساحة للإبداع')}</span><h2>${t('Make something yours.', 'اصنع شيئاً يخصك.')}</h2><p>${t('Build visually or edit HTML, then install your app locally. App runtime data is temporary. Only run code you trust.', 'صمّم واجهتك أو حرر HTML ثم ثبّت تطبيقك محلياً. بيانات التطبيق مؤقتة. شغّل الكود الموثوق فقط.')}</p></div><div class="studio-layout"><textarea class="code-editor" spellcheck="false" aria-label="HTML">&lt;style&gt;body { font-family: system-ui; padding: 24px; color: #34435a; }&lt;/style&gt;\n&lt;h1&gt;Hello, world.&lt;/h1&gt;\n&lt;p&gt;Make something wonderful.&lt;/p&gt;</textarea><iframe title="${t('Sandboxed app preview', 'معاينة التطبيق المعزولة')}" sandbox="allow-scripts"></iframe></div><button class="primary-button run-button">${t('Run preview', 'تشغيل المعاينة')} ${icon('arrow', 17)}</button>`;
+    body.innerHTML = `<div class="app-intro"><span class="section-kicker">${t('A SMALL CANVAS', 'مساحة للإبداع')}</span><h2>${t('Make something yours.', 'اصنع شيئاً يخصك.')}</h2><p>${t('Build visually or edit HTML, then install your app locally. Apps can save data using Nova.storage. Only run code you trust.', 'صمّم واجهتك أو حرر HTML ثم ثبّت تطبيقك محلياً. يمكن حفظ البيانات عبر Nova.storage. شغّل الكود الموثوق فقط.')}</p></div><div class="studio-layout"><textarea class="code-editor" spellcheck="false" aria-label="HTML">&lt;style&gt;body { font-family: system-ui; padding: 24px; color: #34435a; }&lt;/style&gt;\n&lt;h1&gt;Hello, world.&lt;/h1&gt;\n&lt;p&gt;Make something wonderful.&lt;/p&gt;</textarea><iframe title="${t('Sandboxed app preview', 'معاينة التطبيق المعزولة')}" sandbox="allow-scripts"></iframe></div><button class="primary-button run-button">${t('Run preview', 'تشغيل المعاينة')} ${icon('arrow', 17)}</button>`;
     const editor = body.querySelector('textarea')!; const frame = body.querySelector('iframe')!;
     if (state.studioHtml !== null) editor.value = state.studioHtml;
     let editorRevision = 0;
@@ -199,7 +208,7 @@ function renderApp(app: App) {
     });
     const visual = document.createElement('section');
     visual.className = 'template-panel';
-    visual.innerHTML = `<h3>${t('Visual builder', 'منشئ الواجهات')}</h3><p>${t('Start a new visual document. Builder changes replace the code editor; manually edited code cannot be imported into the builder. Counter data resets on reload.', 'ابدأ مستنداً مرئياً جديداً. تغييرات المنشئ تستبدل الكود الحالي؛ لا يمكن تحويل الكود المعدل إلى عناصر مرئية. بيانات العداد مؤقتة.')}</p><button type="button" class="secondary-button start-builder">${t('Start visual builder', 'بدء المنشئ المرئي')}</button><div class="visual-builder"></div>`;
+    visual.innerHTML = `<h3>${t('Visual builder', 'منشئ الواجهات')}</h3><p>${t('Start a new visual document. Builder changes replace the code editor; manually edited code cannot be imported into the builder. Counters save when installed; preview state is temporary.', 'ابدأ مستنداً مرئياً جديداً. تغييرات المنشئ تستبدل الكود الحالي؛ لا يمكن تحويل الكود المعدل إلى عناصر مرئية. تُحفظ العدادات عند التثبيت؛ بيانات المعاينة مؤقتة.')}</p><button type="button" class="secondary-button start-builder">${t('Start visual builder', 'بدء المنشئ المرئي')}</button><div class="visual-builder"></div>`;
     body.insertBefore(visual, body.querySelector('.studio-layout'));
     visual.querySelector('.start-builder')!.addEventListener('click', event => {
       if (!window.confirm(t('Replace the current document with a new visual design?', 'هل تريد استبدال المستند الحالي بتصميم مرئي جديد؟'))) return;
@@ -219,7 +228,7 @@ function renderApp(app: App) {
       }
       const name = window.prompt(t('Name your app (up to 60 characters)', 'اسم التطبيق (حتى ٦٠ حرفاً)'), t('My app', 'تطبيقي'))?.trim().slice(0, 60);
       if (!name) return;
-      if (!window.confirm(t('Install this HTML? Only install code you trust. It may use the network, and app data will reset on close.', 'تثبيت هذا الكود؟ ثبّت الكود الموثوق فقط. قد يستخدم الشبكة، وبيانات التطبيق تُمسح عند إغلاقه.'))) return;
+      if (!window.confirm(t('Install this HTML? Only install code you trust. It may use the network. Apps may store local data via Nova.storage.', 'تثبيت هذا الكود؟ ثبّت الكود الموثوق فقط. قد يستخدم الشبكة، ويمكنه حفظ بيانات محلية عبر Nova.storage.'))) return;
       button.disabled = true;
       const app = { id: `app-${Date.now()}-${Math.random().toString(36).slice(2)}`, name, html: editor.value };
       state.installedApps.push(app);

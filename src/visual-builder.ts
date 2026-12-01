@@ -33,19 +33,29 @@ export function buildVisualHtml(components: readonly VisualComponent[], color: s
 ${content}
   </main>
   <script>
-    document.querySelectorAll('.counter').forEach(counter => {
+    document.querySelectorAll('.counter').forEach(async (counter, index) => {
       let value = 0;
       const output = counter.querySelector('output');
+      const buttons = counter.querySelectorAll('button');
+      const storage = window.Nova?.storage;
+      const key = 'counter-' + index;
+      buttons.forEach(button => { button.disabled = true; });
+      if (storage) {
+        try {
+          const saved = await storage.get(key);
+          if (saved !== null && Number.isFinite(Number(saved))) value = Number(saved);
+        } catch { output.setAttribute('title', 'Could not load saved value'); }
+      }
+      output.textContent = String(value);
+      buttons.forEach(button => { button.disabled = false; });
+      function update() {
+        output.textContent = String(value);
+        if (storage) storage.set(key, String(value)).catch(() => { output.setAttribute('title', 'Could not save'); });
+      }
       counter.querySelectorAll('[data-step]').forEach(button => {
-        button.addEventListener('click', () => {
-          value += Number(button.dataset.step);
-          output.textContent = String(value);
-        });
+        button.addEventListener('click', () => { value += Number(button.dataset.step); update(); });
       });
-      counter.querySelector('[data-reset]').addEventListener('click', () => {
-        value = 0;
-        output.textContent = '0';
-      });
+      counter.querySelector('[data-reset]').addEventListener('click', () => { value = 0; update(); });
     });
   </script>
 </body>

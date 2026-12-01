@@ -11,7 +11,7 @@ export function parseState(value: string | null): State {
     const input = data as Record<string, unknown>;
     return {
       installedApps: Array.isArray(input.installedApps) ? input.installedApps.filter((app): app is InstalledApp =>
-        !!app && typeof app === 'object' && typeof app.id === 'string' && /^[a-z0-9-]{1,80}$/.test(app.id) &&
+        !!app && typeof app === 'object' && typeof app.id === 'string' && /^app-[a-z0-9-]{1,76}$/.test(app.id) &&
         typeof app.name === 'string' && app.name.length > 0 && app.name.length <= 60 &&
         typeof app.html === 'string' && app.html.length <= 200_000).slice(0, 20) : [],
       studioHtml: typeof input.studioHtml === 'string' ? input.studioHtml : null,

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added a limited per-app storage bridge with input validation, quotas and deletion on uninstall.
+- Made visual-builder counters persist when installed.
+
 - Added a small visual builder for headings, text and counters.
 - Added local HTML app installation, launching from the workspace and confirmed removal.
 
