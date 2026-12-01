@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>استرداد NovaOS</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px; background: #e7eeeb; color: #293e38; font: 16px/1.8 system-ui, sans-serif; }
+    main { max-width: 520px; background: white; border-radius: 20px; padding: 28px; box-shadow: 0 12px 40px #4a655523; }
+    h1 { font-size: 25px; margin: 0 0 12px; }
+    p { color: #61766b; }
+    button, a { display: inline-block; min-height: 44px; padding: 10px 16px; border-radius: 9px; font: inherit; cursor: pointer; }
+    button { color: white; background: #435d4b; border: 0; }
+    a { color: #435d4b; }
+    #result { min-height: 28px; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>استرداد NovaOS</h1>
+  <p>إذا ظهرت شاشة بيضاء، اضغط الزر لإزالة ملفات الموقع المؤقتة وإلغاء تسجيل عامل الخدمة الخاص بهذه النسخة، ثم أعد فتح النظام وأنت متصل بالإنترنت.</p>
+  <p>لا تحذف هذه العملية الملاحظات أو المهام أو بيانات التطبيقات المخزنة في IndexedDB أو OPFS.</p>
+  <button id="recover" type="button">إصلاح ملفات الموقع المؤقتة</button>
+  <p id="result" role="status" aria-live="polite"></p>
+  <a id="open" href="./preview/">فتح NovaOS</a>
+</main>
+<script>
+(() => {
+  const inPreview = location.pathname.endsWith('/preview/recover.html');
+  const branchRoot = location.hostname === '3av4.github.io' && location.pathname === '/NoorOS/recover.html';
+  const scope = new URL(branchRoot ? './preview/' : './', location.href).href;
+  const baseScope = new URL(inPreview ? '../' : './', location.href).href;
+  const result = document.getElementById('result');
+  const button = document.getElementById('recover');
+  document.getElementById('open').href = scope;
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    result.textContent = 'جارٍ إزالة الملفات المؤقتة…';
+    try {
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        for (const registration of registrations) {
+          if (registration.scope === scope || registration.scope === baseScope) await registration.unregister();
+        }
+      }
+      if ('caches' in window) {
+        const names = await caches.keys();
+        const prefixes = ['nova-' + encodeURIComponent(scope) + '-', 'nova-' + encodeURIComponent(baseScope) + '-'];
+        await Promise.all(names.filter(name => prefixes.some(prefix => name.startsWith(prefix)) || /^nova-[0-9a-f]{16}$/.test(name)).map(name => caches.delete(name)));
+      }
+      result.textContent = 'تمت إزالة الملفات المؤقتة. اضغط فتح NovaOS وأنت متصل بالإنترنت.';
+    } catch {
+      result.textContent = 'تعذر الإصلاح تلقائياً. جرّب فتح الموقع في تبويب خاص، أو امسح بيانات الموقع من إعدادات المتصفح بعد حفظ بياناتك.';
+      button.disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>
