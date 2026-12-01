@@ -11,6 +11,12 @@
   </head>
   <body>
     <div id="app"></div>
-    <script type="module" src="./src/main.ts"></script>
+    <script type="module">
+      if (location.hostname === '3av4.github.io' && !location.pathname.includes('/preview/')) {
+        location.replace(new URL('./preview/' + location.hash, location.href));
+      } else {
+        import('./src/main.ts');
+      }
+    </script>
   </body>
 </html>

@@ -1,6 +1,6 @@
 # NovaOS
 
-A small, offline-capable personal workspace for the browser. This repository is an **early foundation**, not a complete operating system. It currently provides local notes, a task list, light and dark themes, Arabic and English, and an isolated HTML preview. No account or server is required.
+A small, offline-capable personal workspace for the browser. This repository is an **early foundation**, not a complete operating system. It currently provides local notes, a task list, a basic calculator, light and dark themes, Arabic and English, and an isolated HTML preview with local autosave and HTML import/export. No account or server is required.
 
 ## Getting started
 
@@ -18,7 +18,7 @@ The PWA build is in `dist/`. `dist-single/nova.html` is a standalone HTML build;
 
 ## Storage and privacy
 
-NovaOS requests persistent browser storage, then attempts OPFS, IndexedDB, and finally memory. Persistent storage is not guaranteed: browsers and users can delete site data. The UI reports the active storage backend. Notes and tasks are unencrypted; do not use them for sensitive information. The Studio preview uses an iframe with `sandbox="allow-scripts"` and no `allow-same-origin`. It is not a complete permission system or a secure application distribution platform: previewed code may still make network requests, so only run trusted code.
+NovaOS requests persistent browser storage, then attempts OPFS, IndexedDB, and finally memory. Persistent storage is not guaranteed: browsers and users can delete site data. The UI reports the active storage backend. Notes, tasks, and the Studio document are unencrypted; do not use them for sensitive information. The Studio preview uses an iframe with `sandbox="allow-scripts"` and no `allow-same-origin`. It is not a complete permission system or a secure application distribution platform: previewed code may still make network requests, so only run trusted code.
 
 The service worker precaches the build and serves cached assets while checking for updates. A waiting update can be activated by the user. Offline support requires a successful first visit over HTTPS or localhost and a browser that supports service workers. The first load cannot work offline.
 
@@ -35,3 +35,7 @@ The layout is responsive and uses safe-area insets. Current Chrome, Edge, Firefo
 ## License
 
 MIT; see `LICENSE`. Build-time tools are installed locally through npm under their respective licenses. There are no runtime package dependencies or CDN assets.
+
+### Temporary branch preview
+
+The current GitHub Pages configuration serves the root of the working branch, not a GitHub Actions artifact. The checked-in `preview/` directory is a built snapshot; the root page redirects to it on `3av4.github.io`. After changing the application, run `npm run build`, replace the contents of `preview/` with the contents of `dist/`, and push this branch to refresh the preview. This snapshot is a workaround for the current Pages configuration, not an automatic production deployment. An administrator can switch Pages to GitHub Actions to use the workflow described above instead.

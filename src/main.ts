@@ -1,11 +1,13 @@
 import './style.css';
 import { NAME, parseState, type State } from './model';
 import { createStorage } from './storage';
+import { calculate } from './calculator';
 
 async function boot() {
-type App = 'notes' | 'tasks' | 'studio' | 'settings' | 'about';
+type App = 'calculator' | 'notes' | 'tasks' | 'studio' | 'settings' | 'about';
 const icons: Record<string, string> = {
   spark: '<path d="M12 2c1.2 5.8 3.2 7.8 9 10-5.8 1.2-7.8 3.2-9 10-1.2-5.8-3.2-7.8-9-10C8.8 9.8 10.8 7.8 12 2Z"/>',
+  calculator: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 7h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 18h.01M12 18h.01M16 18h.01"/>',
   notes: '<path d="M5 3h14v18H5z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   tasks: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m7 12 3 3 7-7"/>',
   studio: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 4l-4 16"/>',
@@ -34,9 +36,9 @@ function save() {
 function t(en: string, ar: string) { return state.language === 'ar' ? ar : en; }
 function escapeHtml(value: string) { return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;'); }
 function appName(app: App) {
-  return ({ notes: t('Notes', 'الملاحظات'), tasks: t('Tasks', 'المهام'), studio: 'Nova Studio', settings: t('Settings', 'الإعدادات'), about: t('About', 'حول النظام') })[app];
+  return ({ calculator: t('Calculator', 'الآلة الحاسبة'), notes: t('Notes', 'الملاحظات'), tasks: t('Tasks', 'المهام'), studio: 'Nova Studio', settings: t('Settings', 'الإعدادات'), about: t('About', 'حول النظام') })[app];
 }
-const apps: App[] = ['notes', 'tasks', 'studio', 'settings'];
+const apps: App[] = ['notes', 'tasks', 'calculator', 'studio', 'settings'];
 let current: App | null = null;
 function appButton(app: App, large = false) {
   return `<button class="app-tile ${large ? 'large' : ''}" data-open="${app}" aria-label="${appName(app)}"><span class="app-icon ${app}">${icon(app, large ? 27 : 23)}</span><span>${appName(app)}</span></button>`;
@@ -58,7 +60,7 @@ function renderShell() {
           <div class="right-cards"><button class="quick-card" data-open="tasks"><div class="card-icon tasks">${icon('tasks', 21)}</div><span class="card-arrow">${icon('arrow', 19)}</span><h3>${t('A little progress', 'تقدم صغير')}</h3><p>${t('Keep the important things close.', 'احتفظ بما يهمك قريباً.')}</p><span class="card-meta" id="task-summary"></span></button><button class="quick-card studio-card" data-open="studio"><div class="card-icon studio">${icon('studio', 21)}</div><span class="card-arrow">${icon('arrow', 19)}</span><h3>${t('Make something', 'اصنع شيئاً')}</h3><p>${t('A small canvas for your ideas.', 'مساحة صغيرة لأفكارك.')}</p><span class="card-meta">${t('OPEN STUDIO', 'افتح الاستوديو')} ${icon('arrow', 14)}</span></button></div></div>
         <div class="section-heading apps-heading"><div><span class="section-kicker">02 / ${t('THE ESSENTIALS', 'الأساسيات')}</span><h2>${t('Your everyday apps.', 'تطبيقاتك اليومية.')}</h2></div><span class="heading-note">${t('Simple tools, more possibilities', 'أدوات بسيطة، وإمكانيات أكثر')}</span></div><div class="app-grid">${apps.map(app => appButton(app, true)).join('')}</div>
         <footer><span>${icon('spark', 14)} ${NAME} <span class="footer-divider">/</span> ${t('A little space of your own.', 'مساحة صغيرة خاصة بك.')}</span><span>${t('DESIGNED FOR THE EVERYDAY', 'مصمم لكل يوم')}</span></footer>
-      </div></main><div class="mobile-dock">${apps.map(app => appButton(app)).join('')}</div><div id="modal-root"></div><div id="toast" role="status" aria-live="polite"></div></div>`;
+      </div></main><div class="mobile-dock">${apps.filter(app => app !== 'settings').map(app => appButton(app)).join('')}</div><div id="modal-root"></div><div id="toast" role="status" aria-live="polite"></div></div>`;
   root!.querySelectorAll<HTMLElement>('[data-open]').forEach(button => button.addEventListener('click', () => openApp(button.dataset.open as App)));
   root!.querySelector('[data-home]')?.addEventListener('click', closeApp);
   root!.querySelector('#theme-button')?.addEventListener('click', () => { state.theme = state.theme === 'light' ? 'dark' : 'light'; save(); renderShell(); });
@@ -107,9 +109,60 @@ function renderApp(app: App) {
       list.querySelectorAll<HTMLButtonElement>('[data-delete]').forEach(button => button.addEventListener('click', () => { state.tasks = state.tasks.filter(item => item.id !== button.dataset.delete); save(); draw(); }));
     };
     body.querySelector('form')!.addEventListener('submit', event => { event.preventDefault(); const input = body.querySelector('input')!; const text = input.value.trim(); if (!text) return; state.tasks.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, text, done: false }); input.value = ''; save(); draw(); }); draw();
+  } else if (app === 'calculator') {
+    body.innerHTML = `<div class="app-intro"><span class="section-kicker">${t('CALCULATOR', 'الآلة الحاسبة')}</span><h2>${t('A little clarity.', 'حساب بكل بساطة.')}</h2><p>${t('Use parentheses and the four basic operations. Results use JavaScript floating-point arithmetic.', 'استخدم الأقواس والعمليات الأربع. النتائج تعتمد على حساب الفاصلة العائمة في JavaScript.')}</p></div>
+      <form class="calculator-form"><label for="expression">${t('Expression', 'التعبير الحسابي')}</label><input id="expression" dir="ltr" autocomplete="off" inputmode="text" maxlength="512" placeholder="(12 + 3) × 2"><div class="calculator-result" aria-live="polite"></div><div class="calculator-keys" dir="ltr">${['7','8','9','÷','4','5','6','×','1','2','3','−','0','.','(',')','C','⌫','+','='].map(key => `<button type="${key === '=' ? 'submit' : 'button'}" data-key="${key}">${key}</button>`).join('')}</div></form>`;
+    const input = body.querySelector<HTMLInputElement>('#expression')!;
+    const result = body.querySelector<HTMLDivElement>('.calculator-result')!;
+    body.querySelector('form')!.addEventListener('submit', event => {
+      event.preventDefault();
+      try { result.textContent = String(calculate(input.value)); result.classList.remove('error'); }
+      catch { result.textContent = t('Invalid expression or division by zero', 'تعبير غير صالح أو قسمة على صفر'); result.classList.add('error'); }
+    });
+    body.querySelectorAll<HTMLButtonElement>('[data-key]').forEach(button => button.addEventListener('click', () => {
+      const key = button.dataset.key!;
+      if (key === '=') return;
+      if (key === 'C') { input.value = ''; result.textContent = ''; }
+      else if (key === '⌫') {
+        const start = input.selectionStart ?? input.value.length;
+        const end = input.selectionEnd ?? start;
+        const from = start === end ? Math.max(0, start - 1) : start;
+        input.setRangeText('', from, end, 'end');
+      } else if (input.value.length < 512) {
+        input.setRangeText(key, input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length, 'end');
+      }
+      input.focus();
+    }));
   } else if (app === 'studio') {
-    body.innerHTML = `<div class="app-intro"><span class="section-kicker">${t('A SMALL CANVAS', 'مساحة للإبداع')}</span><h2>${t('Make something yours.', 'اصنع شيئاً يخصك.')}</h2><p>${t('Edit HTML and run it in an isolated preview. This early studio does not install apps or provide system APIs.', 'حرر HTML وشغّله في معاينة معزولة. هذا الإصدار المبكر لا يثبت التطبيقات ولا يوفر واجهات النظام.')}</p></div><div class="studio-layout"><textarea class="code-editor" spellcheck="false" aria-label="HTML">&lt;style&gt;body { font-family: system-ui; padding: 24px; color: #34435a; }&lt;/style&gt;\n&lt;h1&gt;Hello, world.&lt;/h1&gt;\n&lt;p&gt;Make something wonderful.&lt;/p&gt;</textarea><iframe title="${t('Sandboxed app preview', 'معاينة التطبيق المعزولة')}" sandbox="allow-scripts"></iframe></div><button class="primary-button run-button">${t('Run preview', 'تشغيل المعاينة')} ${icon('arrow', 17)}</button>`;
+    body.innerHTML = `<div class="app-intro"><span class="section-kicker">${t('A SMALL CANVAS', 'مساحة للإبداع')}</span><h2>${t('Make something yours.', 'اصنع شيئاً يخصك.')}</h2><p>${t('Edit HTML and run it in an isolated preview. Your project saves locally. This early studio does not install apps or provide system APIs.', 'حرر HTML وشغّله في معاينة معزولة. يُحفظ مشروعك محلياً. هذا الإصدار المبكر لا يثبت التطبيقات ولا يوفر واجهات النظام.')}</p></div><div class="studio-layout"><textarea class="code-editor" spellcheck="false" aria-label="HTML">&lt;style&gt;body { font-family: system-ui; padding: 24px; color: #34435a; }&lt;/style&gt;\n&lt;h1&gt;Hello, world.&lt;/h1&gt;\n&lt;p&gt;Make something wonderful.&lt;/p&gt;</textarea><iframe title="${t('Sandboxed app preview', 'معاينة التطبيق المعزولة')}" sandbox="allow-scripts"></iframe></div><button class="primary-button run-button">${t('Run preview', 'تشغيل المعاينة')} ${icon('arrow', 17)}</button>`;
     const editor = body.querySelector('textarea')!; const frame = body.querySelector('iframe')!;
+    if (state.studioHtml !== null) editor.value = state.studioHtml;
+    let editorRevision = 0;
+    editor.addEventListener('input', () => { editorRevision++; state.studioHtml = editor.value; save(); });
+    const controls = document.createElement('div');
+    controls.className = 'studio-controls';
+    controls.innerHTML = `<button class="secondary-button" type="button" data-export>${t('Export HTML', 'تصدير HTML')}</button><button class="secondary-button" type="button" data-import>${t('Import HTML', 'استيراد HTML')}</button><input type="file" accept=".html,.htm,text/html" hidden>`;
+    body.append(controls);
+    controls.querySelector('[data-export]')!.addEventListener('click', () => {
+      const url = URL.createObjectURL(new Blob([editor.value], { type: 'text/html;charset=utf-8' }));
+      const link = document.createElement('a'); link.href = url; link.download = 'nova-project.html'; link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    controls.querySelector('[data-import]')!.addEventListener('click', () => controls.querySelector<HTMLInputElement>('input')!.click());
+    controls.querySelector<HTMLInputElement>('input')!.addEventListener('change', event => {
+      const fileInput = event.currentTarget as HTMLInputElement;
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      if (file.size > 1024 * 1024) { toast(t('File exceeds 1 MB', 'يتجاوز الملف ١ ميغابايت')); fileInput.value = ''; return; }
+      const revision = editorRevision;
+      void file.text().then(text => {
+        if (!body.isConnected) return;
+        if (revision !== editorRevision) { toast(t('Import cancelled because the editor changed', 'أُلغي الاستيراد لأن المحرر تغير')); return; }
+        editorRevision++; editor.value = text; state.studioHtml = text; save();
+        toast(t('Imported. Run preview to view it.', 'تم الاستيراد. شغّل المعاينة لعرضه.'));
+      }).catch(() => toast(t('Could not read file', 'تعذرت قراءة الملف')));
+      fileInput.value = '';
+    });
     const run = () => { frame.srcdoc = editor.value; }; body.querySelector('.run-button')!.addEventListener('click', run); run();
   } else if (app === 'settings') {
     body.innerHTML = `<div class="app-intro"><span class="section-kicker">${t('MAKE IT YOURS', 'اجعلها لك')}</span><h2>${t('A space that feels like you.', 'مساحة تشبهك.')}</h2><p>${t('A few simple ways to make this space your own.', 'طرق بسيطة لتخصيص مساحتك.')}</p></div><div class="setting-row"><div><strong>${t('Appearance', 'المظهر')}</strong><p>${t('Choose a light or dark workspace.', 'اختر مظهراً فاتحاً أو داكناً.')}</p></div><select id="theme" aria-label="${t('Appearance', 'المظهر')}"><option value="light">${t('Light', 'فاتح')}</option><option value="dark">${t('Dark', 'داكن')}</option></select></div><div class="setting-row"><div><strong>${t('Language', 'اللغة')}</strong><p>${t('Change the language and reading direction.', 'تغيير اللغة واتجاه القراءة.')}</p></div><select id="language" aria-label="${t('Language', 'اللغة')}"><option value="en">English</option><option value="ar">العربية</option></select></div><div class="setting-row"><div><strong>${t('Storage', 'التخزين')}</strong><p>${t('Your notes and tasks stay on this device.', 'تبقى ملاحظاتك ومهامك على هذا الجهاز.')}</p></div><span class="storage-label">${storage.name}</span></div>${storage.name === 'Memory' ? `<p class="warning">${t('Persistent storage is unavailable. Changes will be lost when this page closes.', 'التخزين الدائم غير متاح. ستفقد التغييرات عند إغلاق الصفحة.')}</p>` : ''}`;
@@ -118,7 +171,7 @@ function renderApp(app: App) {
     const language = body.querySelector<HTMLSelectElement>('#language')!; language.value = state.language;
     language.addEventListener('change', () => { state.language = language.value === 'ar' ? 'ar' : 'en'; save(); renderShell(); openApp('settings'); });
   } else {
-    body.innerHTML = `<div class="app-intro"><span class="section-kicker">${NAME.toUpperCase()} / 0.1</span><h2>${t('A little space of your own.', 'مساحة صغيرة خاصة بك.')}</h2><p>${t('An early, offline-capable browser workspace. Notes, tasks, settings, and a sandboxed HTML preview are available today.', 'مساحة عمل مبكرة للمتصفح تدعم العمل دون اتصال. تتوفر حالياً الملاحظات والمهام والإعدادات ومعاينة HTML المعزولة.')}</p><p>${t('This is not a native operating system. Browser storage may be cleared by the browser or user.', 'هذا ليس نظام تشغيل أصلياً. قد يحذف المتصفح أو المستخدم بيانات التخزين.')}</p></div>`;
+    body.innerHTML = `<div class="app-intro"><span class="section-kicker">${NAME.toUpperCase()} / 0.1</span><h2>${t('A little space of your own.', 'مساحة صغيرة خاصة بك.')}</h2><p>${t('An early, offline-capable browser workspace. Notes, tasks, calculator, settings, and a sandboxed HTML preview are available today.', 'مساحة عمل مبكرة للمتصفح تدعم العمل دون اتصال. تتوفر حالياً الملاحظات والمهام والآلة الحاسبة والإعدادات ومعاينة HTML المعزولة.')}</p><p>${t('This is not a native operating system. Browser storage may be cleared by the browser or user.', 'هذا ليس نظام تشغيل أصلياً. قد يحذف المتصفح أو المستخدم بيانات التخزين.')}</p></div>`;
   }
 }
 renderShell();
