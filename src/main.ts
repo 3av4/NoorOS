@@ -337,6 +337,7 @@ window.addEventListener('keydown', event => {
 });
 if (import.meta.env.PROD && import.meta.env.MODE !== 'single' && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   {
+    const hadController = !!navigator.serviceWorker.controller;
     void navigator.serviceWorker.register('./sw.js', { scope: './' }).then(registration => {
       const showUpdate = () => {
         if (!registration.waiting || !navigator.serviceWorker.controller) return;
@@ -345,7 +346,7 @@ if (import.meta.env.PROD && import.meta.env.MODE !== 'single' && 'serviceWorker'
         el.querySelector('#update-now')?.addEventListener('click', () => registration.waiting?.postMessage('SKIP_WAITING'));
       };
       showUpdate(); registration.addEventListener('updatefound', () => registration.installing?.addEventListener('statechange', showUpdate));
-      let refreshing = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (!refreshing) { refreshing = true; location.reload(); } });
+      let refreshing = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !refreshing) { refreshing = true; location.reload(); } });
     }).catch(() => { /* The workspace remains usable without offline caching. */ });
   }
 }

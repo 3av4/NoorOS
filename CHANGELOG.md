@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed offline loading of precached assets when responses vary by origin.
+- Added an independent recovery page and a visible startup failure message.
+- Kept older preview assets available to clients updating from previous versions.
+
 - Replaced the dashboard with a responsive desktop-style shell, dock and application search.
 - Added dragging, resizing and maximizing for the single desktop app window.
 

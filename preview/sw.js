@@ -1,5 +1,5 @@
-const CACHE_VERSION = 'e4c8315ffba3d04a';
-const ASSETS = ["./assets/index-BMaUjvBA.js","./assets/main-BnU3gEcT.css","./assets/main-Ds6urGbS.js","./icon-192.png","./icon-512.png","./icon-maskable.png","./icon.svg","./index.html","./manifest.json"];
+const CACHE_VERSION = 'fedfcb4d01ddac83';
+const ASSETS = ["./assets/index-CHBokgS-.js","./assets/main-BnU3gEcT.css","./assets/main-DqEEmFK4.js","./icon-192.png","./icon-512.png","./icon-maskable.png","./icon.svg","./index.html","./manifest.json","./recover.html"];
 const CACHE_PREFIX = 'nova-' + encodeURIComponent(self.registration.scope) + '-';
 const CACHE = CACHE_PREFIX + CACHE_VERSION;
 const precachedUrls = new Set(ASSETS.map(asset => new URL(asset, self.registration.scope).href));
@@ -28,9 +28,12 @@ self.addEventListener('fetch', event => {
 
   // The shell and build assets must stay matched to this worker's version.
   // Revalidating index.html independently can mix it with a different build.
-  if (request.mode === 'navigate' || precachedUrls.has(url.href)) {
+  const scopePath = new URL(self.registration.scope).pathname;
+  const isShell = request.mode === 'navigate' &&
+    (url.pathname === scopePath || url.pathname === new URL('./index.html', self.registration.scope).pathname);
+  if (isShell || precachedUrls.has(url.href)) {
     event.respondWith(caches.open(CACHE).then(async cache => {
-      const cached = await cache.match(request.mode === 'navigate' ? './index.html' : request);
+      const cached = await cache.match(isShell ? './index.html' : request, { ignoreVary: true });
       return cached ?? fetch(request);
     }));
     return;

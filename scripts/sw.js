@@ -26,9 +26,12 @@ self.addEventListener('fetch', event => {
 
   // The shell and build assets must stay matched to this worker's version.
   // Revalidating index.html independently can mix it with a different build.
-  if (request.mode === 'navigate' || precachedUrls.has(url.href)) {
+  const scopePath = new URL(self.registration.scope).pathname;
+  const isShell = request.mode === 'navigate' &&
+    (url.pathname === scopePath || url.pathname === new URL('./index.html', self.registration.scope).pathname);
+  if (isShell || precachedUrls.has(url.href)) {
     event.respondWith(caches.open(CACHE).then(async cache => {
-      const cached = await cache.match(request.mode === 'navigate' ? './index.html' : request);
+      const cached = await cache.match(isShell ? './index.html' : request, { ignoreVary: true });
       return cached ?? fetch(request);
     }));
     return;
