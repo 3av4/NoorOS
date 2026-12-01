@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Replaced the dashboard with a responsive desktop-style shell, dock and application search.
+- Added dragging, resizing and maximizing for the single desktop app window.
+
 - Added a limited per-app storage bridge with input validation, quotas and deletion on uninstall.
 - Made visual-builder counters persist when installed.
 

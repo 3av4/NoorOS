@@ -1,4 +1,6 @@
 import './style.css';
+import './desktop.css';
+import { enableWindowControls } from './window-controls';
 import { NAME, parseState, type State } from './model';
 import { createStorage } from './storage';
 import { calculate } from './calculator';
@@ -57,32 +59,62 @@ let current: App | null = null;
 let selectedAppId: string | null = null;
 let previousFocus: HTMLElement | null = null;
 let disposeCurrentApp: (() => void) | null = null;
-function appButton(app: App, large = false) {
-  return `<button class="app-tile ${large ? 'large' : ''}" data-open="${app}" aria-label="${appName(app)}"><span class="app-icon ${app}">${icon(app, large ? 27 : 23)}</span><span>${appName(app)}</span></button>`;
+let disposeWindowControls: (() => void) | null = null;
+function appButton(app: App, compact = false) {
+  return `<button class="desktop-app ${compact ? 'dock-app' : ''}" data-open="${app}" aria-label="${escapeHtml(appName(app))}"><span class="desktop-app-icon ${app}">${icon(app, compact ? 25 : 30)}</span><span class="desktop-app-name">${escapeHtml(appName(app))}</span></button>`;
 }
 function renderShell() {
   disposeCurrentApp?.(); disposeCurrentApp = null;
+  disposeWindowControls?.(); disposeWindowControls = null;
   document.documentElement.lang = state.language;
   document.documentElement.dir = state.language === 'ar' ? 'rtl' : 'ltr';
   document.documentElement.dataset.theme = state.theme;
-  root!.innerHTML = `<div class="workspace">
-    <aside class="sidebar"><div class="brand"><span class="brand-mark">${icon('spark', 20)}</span><span>${NAME}<small>YOUR PERSONAL SPACE</small></span></div>
-      <div class="side-label">${t('WORKSPACE', 'مساحة العمل')}</div>
-      <nav aria-label="${t('Main navigation', 'التنقل الرئيسي')}"><button class="nav-item active" data-home>${icon('grid')}<span>${t('Overview', 'نظرة عامة')}</span></button>${apps.map(app => `<button class="nav-item" data-open="${app}">${icon(app)}<span>${appName(app)}</span></button>`).join('')}</nav>
-      <div class="side-bottom"><div class="side-note"><span class="side-note-icon">${icon('spark', 17)}</span><strong>${t('A little space for big ideas.', 'مساحة صغيرة لأفكار كبيرة.')}</strong><p>${t('Made for a more mindful way to work.', 'صُممت لتعمل براحة وتركيز.')}</p></div><button class="profile" data-open="about"><span class="avatar">N</span><span><strong>${t('Your workspace', 'مساحتك الخاصة')}</strong><small>${t('Personal space', 'مساحة شخصية')}</small></span>${icon('arrow', 16)}</button></div>
-    </aside>
-    <main class="main"><header class="topbar"><div class="breadcrumb">${t('Workspace', 'مساحة العمل')} <span>/</span> <strong>${t('Overview', 'نظرة عامة')}</strong></div><div class="top-actions"><span class="online">${icon('wifi', 16)} <span id="connection"></span></span><button class="icon-button" id="theme-button" aria-label="${t('Toggle theme', 'تغيير المظهر')}">${icon('sun', 19)}</button><span class="top-avatar">N</span></div></header>
-      <div class="content"><div class="welcome-row"><div><div class="eyebrow"><span class="eyebrow-dot"></span>${t('YOUR SPACE, YOUR PACE', 'مساحتك، على طريقتك')}</div><h1>${t('Make room for', 'مساحة أوسع')}<br><em>${t('what matters.', 'لما يهمك.')}</em></h1><p class="subtitle">${t('A little more clarity for everything you do.', 'وضوح أكثر لكل ما تفعله.')}</p></div><div class="date-card"><span>${t('TODAY IS', 'اليوم')}</span><strong id="day"></strong><small id="date"></small></div></div>
-        <div class="section-heading"><div><span class="section-kicker">01 / ${t('YOUR WORKSPACE', 'مساحة العمل')}</span><h2>${t('Everything in its place.', 'كل شيء في مكانه.')}</h2></div><span class="heading-note">${t('A thoughtful start to your day', 'بداية هادئة ليومك')}</span></div>
-        <div class="dashboard"><div class="feature-card"><div class="feature-top"><span class="pill">${icon('spark', 13)} ${t('A FRESH PERSPECTIVE', 'نظرة جديدة')}</span><span class="feature-number">01 — 04</span></div><div class="feature-content"><div><h3>${t('A quieter kind<br>of productivity.', 'إنتاجية<br>بهدوء أكثر.')}</h3><p>${t('Collect your thoughts, make a little progress, and find your flow.', 'اجمع أفكارك، أحرز تقدماً، واعثر على إيقاعك.')}</p><button class="primary-button" data-open="notes">${t('Start with a note', 'ابدأ بملاحظة')} ${icon('arrow', 17)}</button></div><div class="abstract-art" aria-hidden="true"><div class="art-circle"></div><div class="art-arch"></div><div class="art-sun"></div><div class="art-line"></div><span>FORM &amp; FLOW<br>NO. 001</span></div></div><div class="feature-footer"><span>${icon('spark', 15)} ${t('A space to think clearly', 'مساحة للتفكير بوضوح')}</span><span>${t('MADE FOR YOU', 'صُممت لك')}</span></div></div>
-          <div class="right-cards"><button class="quick-card" data-open="tasks"><div class="card-icon tasks">${icon('tasks', 21)}</div><span class="card-arrow">${icon('arrow', 19)}</span><h3>${t('A little progress', 'تقدم صغير')}</h3><p>${t('Keep the important things close.', 'احتفظ بما يهمك قريباً.')}</p><span class="card-meta" id="task-summary"></span></button><button class="quick-card studio-card" data-open="studio"><div class="card-icon studio">${icon('studio', 21)}</div><span class="card-arrow">${icon('arrow', 19)}</span><h3>${t('Make something', 'اصنع شيئاً')}</h3><p>${t('A small canvas for your ideas.', 'مساحة صغيرة لأفكارك.')}</p><span class="card-meta">${t('OPEN STUDIO', 'افتح الاستوديو')} ${icon('arrow', 14)}</span></button></div></div>
-        <div class="section-heading apps-heading"><div><span class="section-kicker">02 / ${t('THE ESSENTIALS', 'الأساسيات')}</span><h2>${t('Your everyday apps.', 'تطبيقاتك اليومية.')}</h2></div><span class="heading-note">${t('Simple tools, more possibilities', 'أدوات بسيطة، وإمكانيات أكثر')}</span></div><div class="app-grid">${apps.map(app => appButton(app, true)).join('')}</div>${state.installedApps.length ? `<div class="section-heading apps-heading"><div><span class="section-kicker">03 / ${t('MADE BY YOU', 'من صنعك')}</span><h2>${t('Your created apps.', 'تطبيقاتك.')}</h2></div></div><div class="app-grid">${state.installedApps.map(app => `<button class="app-tile large" data-custom="${escapeHtml(app.id)}"><span class="app-icon studio">${icon('studio', 27)}</span><span>${escapeHtml(app.name)}</span></button>`).join('')}</div>` : ''}
-        <footer><span>${icon('spark', 14)} ${NAME} <span class="footer-divider">/</span> ${t('A little space of your own.', 'مساحة صغيرة خاصة بك.')}</span><span>${t('DESIGNED FOR THE EVERYDAY', 'مصمم لكل يوم')}</span></footer>
-      </div></main><div class="mobile-dock">${apps.filter(app => app !== 'settings').map(app => appButton(app)).join('')}</div><div id="modal-root"></div><div id="toast" role="status" aria-live="polite"></div></div>`;
+  const customApps = state.installedApps.map(app => `<button class="desktop-app" data-custom="${escapeHtml(app.id)}" aria-label="${escapeHtml(app.name)}"><span class="desktop-app-icon studio">${icon('studio', 30)}</span><span class="desktop-app-name">${escapeHtml(app.name)}</span></button>`).join('');
+  root!.innerHTML = `<div class="desktop">
+    <header class="system-bar">
+      <div class="system-brand">${icon('spark', 17)} <strong>${NAME}</strong><span class="system-page">${t('Desktop', 'سطح المكتب')}</span></div>
+      <div class="system-actions"><button class="system-button search-open" aria-label="${t('Search apps', 'البحث عن التطبيقات')}">${icon('search', 18)}</button><button class="system-button language-switch" aria-label="${t('Switch language', 'تغيير اللغة')}">${state.language === 'ar' ? 'EN' : 'ع'}</button><span class="connection-status">${icon('wifi', 17)} <span id="connection"></span></span><time id="clock" class="system-clock"></time></div>
+    </header>
+    <main class="desktop-content">
+      <section class="desktop-home" aria-label="${t('Home screen', 'الشاشة الرئيسية')}">
+        <div class="home-heading"><div><span class="home-kicker">${t('YOUR PERSONAL WORKSPACE', 'مساحة عملك الشخصية')}</span><h1>${t('Good to see you.', 'مرحباً بك.')}</h1><p>${t('Everything you need, in one place.', 'كل ما تحتاجه، في مكان واحد.')}</p></div><button class="home-search search-open">${icon('search', 18)} <span>${t('Search apps', 'البحث في التطبيقات')}</span><kbd>⌘ K</kbd></button></div>
+        <div class="home-layout"><section class="apps-panel"><div class="panel-heading"><div><span>${t('YOUR SPACE', 'مساحتك')}</span><h2>${t('Applications', 'التطبيقات')}</h2></div><span class="app-count">${apps.length + state.installedApps.length} ${t('apps', 'تطبيقات')}</span></div><div class="desktop-app-grid">${apps.map(app => appButton(app)).join('')}${customApps}</div></section>
+        <aside class="widgets"><div class="clock-widget"><span class="widget-label">${t('TODAY', 'اليوم')}</span><strong id="widget-clock"></strong><span id="widget-date"></span><div class="clock-orbit" aria-hidden="true"></div></div><button class="task-widget" data-open="tasks"><span class="widget-icon">${icon('tasks', 20)}</span><span class="widget-arrow">${icon('arrow', 18)}</span><strong>${t('Your tasks', 'مهامك')}</strong><span id="task-summary"></span></button><button class="studio-widget" data-open="studio"><span>${icon('spark', 18)} ${t('CREATE IN NOVA', 'أنشئ مع NOVA')}</span><strong>${t('Your ideas, your apps.', 'أفكارك، تطبيقاتك.')}</strong><small>${t('Open Nova Studio', 'افتح Nova Studio')} ${icon('arrow', 15)}</small></button></aside></div>
+      </section>
+    </main>
+    <nav class="desktop-dock" aria-label="${t('Application dock', 'شريط التطبيقات')}">${apps.filter(app => app !== 'settings').map(app => appButton(app, true)).join('')}<span class="dock-divider"></span>${appButton('settings', true)}</nav>
+    <div class="search-layer" hidden><section class="search-dialog" role="dialog" aria-modal="true" aria-label="${t('Search apps', 'البحث في التطبيقات')}"><div class="search-field">${icon('search', 22)}<input type="search" autocomplete="off" aria-label="${t('Search apps', 'البحث في التطبيقات')}" placeholder="${t('Search your apps…', 'ابحث عن تطبيقاتك…')}"><button class="search-close" aria-label="${t('Close search', 'إغلاق البحث')}">${icon('close', 18)}</button></div><div class="search-results"></div></section></div>
+    <div id="modal-root"></div><div id="toast" role="status" aria-live="polite"></div>
+  </div>`;
   root!.querySelectorAll<HTMLElement>('[data-open]').forEach(button => button.addEventListener('click', () => openApp(button.dataset.open as App)));
   root!.querySelectorAll<HTMLButtonElement>('[data-custom]').forEach(button => button.addEventListener('click', () => { selectedAppId = button.dataset.custom ?? null; openApp('custom'); }));
-  root!.querySelector('[data-home]')?.addEventListener('click', closeApp);
-  root!.querySelector('#theme-button')?.addEventListener('click', () => { state.theme = state.theme === 'light' ? 'dark' : 'light'; save(); renderShell(); });
+  root!.querySelector('.language-switch')?.addEventListener('click', () => { state.language = state.language === 'ar' ? 'en' : 'ar'; void save(); renderShell(); });
+  const searchLayer = root!.querySelector<HTMLElement>('.search-layer')!;
+  const searchInput = searchLayer.querySelector<HTMLInputElement>('input')!;
+  const results = searchLayer.querySelector<HTMLElement>('.search-results')!;
+  const closeSearch = () => { searchLayer.hidden = true; };
+  const drawSearch = () => {
+    const query = searchInput.value.trim().toLocaleLowerCase();
+    const matches: Array<{ name: string; app?: App; id?: string }> = [
+      ...apps.map(app => ({ name: appName(app), app })),
+      ...state.installedApps.map(app => ({ name: app.name, id: app.id })),
+    ].filter(item => item.name.toLocaleLowerCase().includes(query));
+    results.replaceChildren();
+    if (!matches.length) { results.textContent = t('No apps found', 'لم يتم العثور على تطبيقات'); return; }
+    matches.forEach(item => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'search-result';
+      const symbol = document.createElement('span'); symbol.className = 'search-result-icon'; symbol.innerHTML = icon(item.app ?? 'studio', 19);
+      const label = document.createElement('span'); label.textContent = item.name;
+      button.append(symbol, label); button.addEventListener('click', () => { closeSearch(); if (item.id) selectedAppId = item.id; openApp(item.app ?? 'custom'); });
+      results.append(button);
+    });
+  };
+  root!.querySelectorAll('.search-open').forEach(button => button.addEventListener('click', () => { searchLayer.hidden = false; searchInput.value = ''; drawSearch(); searchInput.focus(); }));
+  searchInput.addEventListener('input', drawSearch);
+  searchInput.addEventListener('keydown', event => { if (event.key === 'Escape') closeSearch(); if (event.key === 'Enter') results.querySelector<HTMLButtonElement>('button')?.click(); });
+  searchLayer.querySelector('.search-close')!.addEventListener('click', closeSearch);
+  searchLayer.addEventListener('click', event => { if (event.target === searchLayer) closeSearch(); });
   updateStatus(); updateTaskSummary();
 }
 function updateStatus() {
@@ -91,6 +123,12 @@ function updateStatus() {
   const now = new Date();
   const day = root!.querySelector('#day'); const date = root!.querySelector('#date');
   const locale = state.language === 'ar' ? 'ar' : 'en';
+  const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(now);
+  const clock = root!.querySelector('#clock'); const widgetClock = root!.querySelector('#widget-clock');
+  const widgetDate = root!.querySelector('#widget-date');
+  if (clock) clock.textContent = time;
+  if (widgetClock) widgetClock.textContent = time;
+  if (widgetDate) widgetDate.textContent = new Intl.DateTimeFormat(locale, { weekday: 'long', month: 'long', day: 'numeric' }).format(now);
   if (day) day.textContent = new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(now);
   if (date) date.textContent = new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', year: 'numeric' }).format(now);
 }
@@ -103,16 +141,19 @@ function toast(message: string) {
   el.textContent = message; el.classList.add('visible');
   window.setTimeout(() => el.classList.remove('visible'), 3500);
 }
-function closeApp() { disposeCurrentApp?.(); disposeCurrentApp = null; current = null; const target = root!.querySelector('#modal-root'); if (target) target.innerHTML = ''; updateTaskSummary(); if (previousFocus?.isConnected) previousFocus.focus(); previousFocus = null; }
+function closeApp() { disposeWindowControls?.(); disposeWindowControls = null; disposeCurrentApp?.(); disposeCurrentApp = null; current = null; const target = root!.querySelector('#modal-root'); if (target) target.innerHTML = ''; updateTaskSummary(); if (previousFocus?.isConnected) previousFocus.focus(); previousFocus = null; }
 function openApp(app: App) {
+  disposeWindowControls?.(); disposeWindowControls = null;
   disposeCurrentApp?.(); disposeCurrentApp = null;
   if (!current && document.activeElement instanceof HTMLElement) previousFocus = document.activeElement;
   current = app;
   const target = root!.querySelector<HTMLDivElement>('#modal-root'); if (!target) return;
-  target.innerHTML = `<div class="modal-backdrop"><section class="window" role="dialog" aria-modal="true" aria-label="${escapeHtml(appName(app))}"><header class="window-header"><div class="window-title"><span class="window-icon ${app}">${icon(app === 'about' ? 'info' : app, 17)}</span><strong>${escapeHtml(appName(app))}</strong></div><button class="icon-button close" aria-label="${t('Close', 'إغلاق')}">${icon('close')}</button></header><div class="window-body" id="window-body"></div></section></div>`;
+  target.innerHTML = `<div class="modal-backdrop"><section class="window" role="dialog" aria-modal="true" aria-label="${escapeHtml(appName(app))}"><header class="window-header"><div class="window-title"><span class="window-icon ${app}">${icon(app === 'about' ? 'info' : app, 17)}</span><strong>${escapeHtml(appName(app))}</strong></div><div class="window-actions"><button class="window-maximize" aria-label="${t('Maximize or restore', 'تكبير أو استعادة')}" title="${t('Maximize or restore', 'تكبير أو استعادة')}">${icon('grid', 15)}</button><button class="icon-button close" aria-label="${t('Close', 'إغلاق')}">${icon('close')}</button></div></header><div class="window-body" id="window-body"></div></section></div>`;
   target.querySelector('.close')?.addEventListener('click', closeApp);
   target.querySelector('.modal-backdrop')?.addEventListener('click', event => { if (event.target === event.currentTarget) closeApp(); });
   renderApp(app);
+  const windowElement = target.querySelector<HTMLElement>('.window');
+  if (windowElement) disposeWindowControls = enableWindowControls(windowElement);
   target.querySelector<HTMLButtonElement>('.close')?.focus();
 }
 function renderApp(app: App) {
@@ -274,8 +315,10 @@ function renderApp(app: App) {
 }
 renderShell();
 if (storageReadFailed) toast(t('Storage could not be read; changes cannot be saved', 'تعذرت قراءة التخزين؛ لا يمكن حفظ التغييرات'));
+window.setInterval(updateStatus, 30_000);
 window.addEventListener('online', updateStatus); window.addEventListener('offline', updateStatus);
 window.addEventListener('keydown', event => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !current) { event.preventDefault(); root!.querySelector<HTMLButtonElement>('.search-open')?.click(); return; }
   if (!current) return;
   if (event.key === 'Escape') { closeApp(); return; }
   if (event.key !== 'Tab') return;

@@ -1,6 +1,8 @@
 # NovaOS
 
-A small, offline-capable personal workspace for the browser. This repository is an **early foundation**, not a complete operating system. It currently provides local notes, a task list, a basic calculator, light and dark themes, Arabic and English, and an isolated HTML preview with local autosave, HTML import/export, three starter templates, a small visual builder, and local installation of HTML apps. No account or server is required.
+A small, offline-capable desktop-style workspace for the browser. This repository is an **early foundation**, not a complete operating system. It currently provides local notes, a task list, a basic calculator, light and dark themes, Arabic and English, and an isolated HTML preview with local autosave, HTML import/export, three starter templates, a small visual builder, and local installation of HTML apps. No account or server is required.
+
+The workspace has an application dock, app search, status clock, and one app window at a time. On desktop the window can be dragged, resized and maximized; on phones it fills the screen. This is not a multi-window manager.
 
 ## Getting started
 
