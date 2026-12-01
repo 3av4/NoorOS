@@ -1,5 +1,5 @@
-const CACHE_VERSION = '85a115e2da810392';
-const ASSETS = ["./assets/index-afzVaUHh.js","./assets/main-B0kviAkC.css","./assets/main-DnnQGg88.js","./icon-192.png","./icon-512.png","./icon-maskable.png","./icon.svg","./index.html","./manifest.json"];
+const CACHE_VERSION = '80bcd1351c0b744b';
+const ASSETS = ["./assets/index-BmgGaxy0.js","./assets/main-B-AkgEr9.css","./assets/main-kGNo61pY.js","./icon-192.png","./icon-512.png","./icon-maskable.png","./icon.svg","./index.html","./manifest.json"];
 const CACHE_PREFIX = 'nova-' + encodeURIComponent(self.registration.scope) + '-';
 const CACHE = CACHE_PREFIX + CACHE_VERSION;
 const precachedUrls = new Set(ASSETS.map(asset => new URL(asset, self.registration.scope).href));

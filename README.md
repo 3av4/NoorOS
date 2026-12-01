@@ -1,6 +1,6 @@
 # NovaOS
 
-A small, offline-capable personal workspace for the browser. This repository is an **early foundation**, not a complete operating system. It currently provides local notes, a task list, a basic calculator, light and dark themes, Arabic and English, and an isolated HTML preview with local autosave, HTML import/export and three starter templates. No account or server is required.
+A small, offline-capable personal workspace for the browser. This repository is an **early foundation**, not a complete operating system. It currently provides local notes, a task list, a basic calculator, light and dark themes, Arabic and English, and an isolated HTML preview with local autosave, HTML import/export, three starter templates, a small visual builder, and local installation of HTML apps. No account or server is required.
 
 ## Getting started
 
@@ -18,7 +18,7 @@ The PWA build is in `dist/`. `dist-single/nova.html` is a standalone HTML build;
 
 ## Storage and privacy
 
-NovaOS requests persistent browser storage, then attempts OPFS, IndexedDB, and finally memory. Persistent storage is not guaranteed: browsers and users can delete site data. The UI reports the active storage backend. Notes, tasks, and the Studio document are unencrypted; do not use them for sensitive information. The Studio preview uses an iframe with `sandbox="allow-scripts"` and no `allow-same-origin`. It is not a complete permission system or a secure application distribution platform: previewed code may still make network requests, so only run trusted code. Template preview state is temporary and resets when the preview is reloaded.
+NovaOS requests persistent browser storage, then attempts OPFS, IndexedDB, and finally memory. Persistent storage is not guaranteed: browsers and users can delete site data. The UI reports the active storage backend. Notes, tasks, and the Studio document are unencrypted; do not use them for sensitive information. The Studio preview uses an iframe with `sandbox="allow-scripts"` and no `allow-same-origin`. Installed apps use the same sandbox. It is not a complete permission system or a secure application distribution platform: previewed code may still make network requests, so only run trusted code. Template preview state is temporary and resets when the preview is reloaded.
 
 The service worker precaches a version-matched application shell and uses stale-while-revalidate for other same-origin requests. The browser checks for service worker updates separately. A waiting update can be activated by the user. Offline support requires a successful first visit over HTTPS or localhost and a browser that supports service workers. The first load cannot work offline.
 
@@ -30,7 +30,7 @@ The project uses relative asset paths for project Pages. GitHub Pages is static 
 
 ## Compatibility and scope
 
-The layout is responsive and uses safe-area insets. Current Chrome, Edge, Firefox, and Safari should support the core UI; OPFS, persistent storage, installation, and offline support vary by browser and context. These browsers and device sizes have not yet been exhaustively tested. There is no native OS kernel, POSIX shell, chess engine, game center, advanced window manager, encrypted multiuser storage, full NovaStudio, or personal proxy. `Nova Studio` is only an HTML preview, not the requested visual app builder. See `CHANGELOG.md` for the current scope.
+The layout is responsive and uses safe-area insets. Current Chrome, Edge, Firefox, and Safari should support the core UI; OPFS, persistent storage, installation, and offline support vary by browser and context. These browsers and device sizes have not yet been exhaustively tested. There is no native OS kernel, POSIX shell, chess engine, game center, advanced window manager, encrypted multiuser storage, full NovaStudio, or personal proxy. `Nova Studio` now includes a small one-way visual builder for headings, text and counters; it is not the requested full visual builder or IDE. Installed apps have no persistent app data or NovaAPI. See `CHANGELOG.md` for the current scope.
 
 ## License
 

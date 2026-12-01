@@ -3,9 +3,10 @@ import { NAME, parseState, type State } from './model';
 import { createStorage } from './storage';
 import { calculate } from './calculator';
 import { createTemplate, studioTemplates, type TemplateId } from './studio-templates';
+import { mountVisualBuilder } from './visual-builder';
 
 async function boot() {
-type App = 'calculator' | 'notes' | 'tasks' | 'studio' | 'settings' | 'about';
+type App = 'custom' | 'calculator' | 'notes' | 'tasks' | 'studio' | 'settings' | 'about';
 const icons: Record<string, string> = {
   spark: '<path d="M12 2c1.2 5.8 3.2 7.8 9 10-5.8 1.2-7.8 3.2-9 10-1.2-5.8-3.2-7.8-9-10C8.8 9.8 10.8 7.8 12 2Z"/>',
   calculator: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 7h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 18h.01M12 18h.01M16 18h.01"/>',
@@ -31,18 +32,28 @@ let state: State;
 let storageReadFailed = false;
 try { state = parseState(await storage.get('state.json')); } catch { state = parseState(null); storageReadFailed = true; }
 let saveQueue = Promise.resolve();
-function save() {
-  if (storageReadFailed) { toast(t('Storage could not be read; changes cannot be saved', 'تعذرت قراءة التخزين؛ لا يمكن حفظ التغييرات')); return; }
+function save(): Promise<boolean> {
+  if (storageReadFailed) {
+    toast(t('Storage could not be read; changes cannot be saved', 'تعذرت قراءة التخزين؛ لا يمكن حفظ التغييرات'));
+    return Promise.resolve(false);
+  }
   const snapshot = JSON.stringify(state);
-  saveQueue = saveQueue.then(() => storage.set('state.json', snapshot)).catch(() => { toast(t('Could not save changes', 'تعذر حفظ التغييرات')); });
+  const result = saveQueue.then(() => storage.set('state.json', snapshot));
+  saveQueue = result.catch(() => undefined);
+  return result.then(() => true, () => {
+    toast(t('Could not save changes', 'تعذر حفظ التغييرات'));
+    return false;
+  });
 }
 function t(en: string, ar: string) { return state.language === 'ar' ? ar : en; }
 function escapeHtml(value: string) { return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;'); }
 function appName(app: App) {
-  return ({ calculator: t('Calculator', 'الآلة الحاسبة'), notes: t('Notes', 'الملاحظات'), tasks: t('Tasks', 'المهام'), studio: 'Nova Studio', settings: t('Settings', 'الإعدادات'), about: t('About', 'حول النظام') })[app];
+  if (app === 'custom') return state.installedApps.find(item => item.id === selectedAppId)?.name ?? t('Your app', 'تطبيقك');
+  return ({ custom: t('Your app', 'تطبيقك'), calculator: t('Calculator', 'الآلة الحاسبة'), notes: t('Notes', 'الملاحظات'), tasks: t('Tasks', 'المهام'), studio: 'Nova Studio', settings: t('Settings', 'الإعدادات'), about: t('About', 'حول النظام') })[app];
 }
 const apps: App[] = ['notes', 'tasks', 'calculator', 'studio', 'settings'];
 let current: App | null = null;
+let selectedAppId: string | null = null;
 let previousFocus: HTMLElement | null = null;
 function appButton(app: App, large = false) {
   return `<button class="app-tile ${large ? 'large' : ''}" data-open="${app}" aria-label="${appName(app)}"><span class="app-icon ${app}">${icon(app, large ? 27 : 23)}</span><span>${appName(app)}</span></button>`;
@@ -62,10 +73,11 @@ function renderShell() {
         <div class="section-heading"><div><span class="section-kicker">01 / ${t('YOUR WORKSPACE', 'مساحة العمل')}</span><h2>${t('Everything in its place.', 'كل شيء في مكانه.')}</h2></div><span class="heading-note">${t('A thoughtful start to your day', 'بداية هادئة ليومك')}</span></div>
         <div class="dashboard"><div class="feature-card"><div class="feature-top"><span class="pill">${icon('spark', 13)} ${t('A FRESH PERSPECTIVE', 'نظرة جديدة')}</span><span class="feature-number">01 — 04</span></div><div class="feature-content"><div><h3>${t('A quieter kind<br>of productivity.', 'إنتاجية<br>بهدوء أكثر.')}</h3><p>${t('Collect your thoughts, make a little progress, and find your flow.', 'اجمع أفكارك، أحرز تقدماً، واعثر على إيقاعك.')}</p><button class="primary-button" data-open="notes">${t('Start with a note', 'ابدأ بملاحظة')} ${icon('arrow', 17)}</button></div><div class="abstract-art" aria-hidden="true"><div class="art-circle"></div><div class="art-arch"></div><div class="art-sun"></div><div class="art-line"></div><span>FORM &amp; FLOW<br>NO. 001</span></div></div><div class="feature-footer"><span>${icon('spark', 15)} ${t('A space to think clearly', 'مساحة للتفكير بوضوح')}</span><span>${t('MADE FOR YOU', 'صُممت لك')}</span></div></div>
           <div class="right-cards"><button class="quick-card" data-open="tasks"><div class="card-icon tasks">${icon('tasks', 21)}</div><span class="card-arrow">${icon('arrow', 19)}</span><h3>${t('A little progress', 'تقدم صغير')}</h3><p>${t('Keep the important things close.', 'احتفظ بما يهمك قريباً.')}</p><span class="card-meta" id="task-summary"></span></button><button class="quick-card studio-card" data-open="studio"><div class="card-icon studio">${icon('studio', 21)}</div><span class="card-arrow">${icon('arrow', 19)}</span><h3>${t('Make something', 'اصنع شيئاً')}</h3><p>${t('A small canvas for your ideas.', 'مساحة صغيرة لأفكارك.')}</p><span class="card-meta">${t('OPEN STUDIO', 'افتح الاستوديو')} ${icon('arrow', 14)}</span></button></div></div>
-        <div class="section-heading apps-heading"><div><span class="section-kicker">02 / ${t('THE ESSENTIALS', 'الأساسيات')}</span><h2>${t('Your everyday apps.', 'تطبيقاتك اليومية.')}</h2></div><span class="heading-note">${t('Simple tools, more possibilities', 'أدوات بسيطة، وإمكانيات أكثر')}</span></div><div class="app-grid">${apps.map(app => appButton(app, true)).join('')}</div>
+        <div class="section-heading apps-heading"><div><span class="section-kicker">02 / ${t('THE ESSENTIALS', 'الأساسيات')}</span><h2>${t('Your everyday apps.', 'تطبيقاتك اليومية.')}</h2></div><span class="heading-note">${t('Simple tools, more possibilities', 'أدوات بسيطة، وإمكانيات أكثر')}</span></div><div class="app-grid">${apps.map(app => appButton(app, true)).join('')}</div>${state.installedApps.length ? `<div class="section-heading apps-heading"><div><span class="section-kicker">03 / ${t('MADE BY YOU', 'من صنعك')}</span><h2>${t('Your created apps.', 'تطبيقاتك.')}</h2></div></div><div class="app-grid">${state.installedApps.map(app => `<button class="app-tile large" data-custom="${escapeHtml(app.id)}"><span class="app-icon studio">${icon('studio', 27)}</span><span>${escapeHtml(app.name)}</span></button>`).join('')}</div>` : ''}
         <footer><span>${icon('spark', 14)} ${NAME} <span class="footer-divider">/</span> ${t('A little space of your own.', 'مساحة صغيرة خاصة بك.')}</span><span>${t('DESIGNED FOR THE EVERYDAY', 'مصمم لكل يوم')}</span></footer>
       </div></main><div class="mobile-dock">${apps.filter(app => app !== 'settings').map(app => appButton(app)).join('')}</div><div id="modal-root"></div><div id="toast" role="status" aria-live="polite"></div></div>`;
   root!.querySelectorAll<HTMLElement>('[data-open]').forEach(button => button.addEventListener('click', () => openApp(button.dataset.open as App)));
+  root!.querySelectorAll<HTMLButtonElement>('[data-custom]').forEach(button => button.addEventListener('click', () => { selectedAppId = button.dataset.custom ?? null; openApp('custom'); }));
   root!.querySelector('[data-home]')?.addEventListener('click', closeApp);
   root!.querySelector('#theme-button')?.addEventListener('click', () => { state.theme = state.theme === 'light' ? 'dark' : 'light'; save(); renderShell(); });
   updateStatus(); updateTaskSummary();
@@ -93,7 +105,7 @@ function openApp(app: App) {
   if (!current && document.activeElement instanceof HTMLElement) previousFocus = document.activeElement;
   current = app;
   const target = root!.querySelector<HTMLDivElement>('#modal-root'); if (!target) return;
-  target.innerHTML = `<div class="modal-backdrop"><section class="window" role="dialog" aria-modal="true" aria-label="${appName(app)}"><header class="window-header"><div class="window-title"><span class="window-icon ${app}">${icon(app === 'about' ? 'info' : app, 17)}</span><strong>${appName(app)}</strong></div><button class="icon-button close" aria-label="${t('Close', 'إغلاق')}">${icon('close')}</button></header><div class="window-body" id="window-body"></div></section></div>`;
+  target.innerHTML = `<div class="modal-backdrop"><section class="window" role="dialog" aria-modal="true" aria-label="${escapeHtml(appName(app))}"><header class="window-header"><div class="window-title"><span class="window-icon ${app}">${icon(app === 'about' ? 'info' : app, 17)}</span><strong>${escapeHtml(appName(app))}</strong></div><button class="icon-button close" aria-label="${t('Close', 'إغلاق')}">${icon('close')}</button></header><div class="window-body" id="window-body"></div></section></div>`;
   target.querySelector('.close')?.addEventListener('click', closeApp);
   target.querySelector('.modal-backdrop')?.addEventListener('click', event => { if (event.target === event.currentTarget) closeApp(); });
   renderApp(app);
@@ -101,7 +113,25 @@ function openApp(app: App) {
 }
 function renderApp(app: App) {
   const body = root!.querySelector<HTMLDivElement>('#window-body'); if (!body) return;
-  if (app === 'notes') {
+  if (app === 'custom') {
+    const selected = state.installedApps.find(item => item.id === selectedAppId);
+    if (!selected) { closeApp(); return; }
+    body.innerHTML = `<p class="custom-notice">${t('Runs locally in an isolated frame. App data is temporary and resets when closed.', 'يعمل محلياً داخل إطار معزول. بيانات التطبيق مؤقتة وتُحذف عند الإغلاق.')}</p><iframe class="custom-frame" title="${escapeHtml(selected.name)}" sandbox="allow-scripts"></iframe><button class="secondary-button uninstall-app">${t('Uninstall', 'إلغاء التثبيت')}</button>`;
+    body.querySelector<HTMLIFrameElement>('iframe')!.srcdoc = selected.html;
+    body.querySelector<HTMLButtonElement>('.uninstall-app')!.addEventListener('click', async event => {
+      if (!window.confirm(t('Uninstall this app? Its saved HTML will be removed.', 'إلغاء تثبيت التطبيق؟ سيُحذف ملف HTML المحفوظ.'))) return;
+      const button = event.currentTarget as HTMLButtonElement;
+      button.disabled = true;
+      const index = state.installedApps.findIndex(item => item.id === selected.id);
+      if (index < 0) return;
+      state.installedApps.splice(index, 1);
+      if (!await save()) {
+        state.installedApps.splice(index, 0, selected);
+        button.disabled = false; return;
+      }
+      if (body.isConnected) { closeApp(); renderShell(); }
+    });
+  } else if (app === 'notes') {
     body.innerHTML = `<div class="app-intro"><span class="section-kicker">${t('A PLACE TO THINK', 'مساحة للتفكير')}</span><h2>${t('A note to yourself.', 'ملاحظة لنفسك.')}</h2><p>${t('Your thoughts are saved on this device as you write.', 'تُحفظ أفكارك على هذا الجهاز أثناء الكتابة.')}</p></div><textarea class="notes-editor" aria-label="${t('Your notes', 'ملاحظاتك')}" placeholder="${t('Start writing something...', 'ابدأ الكتابة...')}"></textarea><div class="save-caption">${icon('spark', 14)} ${t(storageReadFailed ? 'Storage unavailable; changes cannot be saved' : storage.name === 'Memory' ? 'Temporary: changes are lost when the page closes' : 'Saved locally on this device', storageReadFailed ? 'التخزين غير متاح؛ لا يمكن حفظ التغييرات' : storage.name === 'Memory' ? 'مؤقت: ستفقد التغييرات عند إغلاق الصفحة' : 'محفوظة محلياً على هذا الجهاز')}</div>`;
     const textarea = body.querySelector('textarea')!; textarea.value = state.notes;
     textarea.addEventListener('input', () => { state.notes = textarea.value; save(); });
@@ -139,7 +169,7 @@ function renderApp(app: App) {
       input.focus();
     }));
   } else if (app === 'studio') {
-    body.innerHTML = `<div class="app-intro"><span class="section-kicker">${t('A SMALL CANVAS', 'مساحة للإبداع')}</span><h2>${t('Make something yours.', 'اصنع شيئاً يخصك.')}</h2><p>${t('Edit HTML and run it in an isolated preview. Your project saves locally. This early studio does not install apps or provide system APIs.', 'حرر HTML وشغّله في معاينة معزولة. يُحفظ مشروعك محلياً. هذا الإصدار المبكر لا يثبت التطبيقات ولا يوفر واجهات النظام.')}</p></div><div class="studio-layout"><textarea class="code-editor" spellcheck="false" aria-label="HTML">&lt;style&gt;body { font-family: system-ui; padding: 24px; color: #34435a; }&lt;/style&gt;\n&lt;h1&gt;Hello, world.&lt;/h1&gt;\n&lt;p&gt;Make something wonderful.&lt;/p&gt;</textarea><iframe title="${t('Sandboxed app preview', 'معاينة التطبيق المعزولة')}" sandbox="allow-scripts"></iframe></div><button class="primary-button run-button">${t('Run preview', 'تشغيل المعاينة')} ${icon('arrow', 17)}</button>`;
+    body.innerHTML = `<div class="app-intro"><span class="section-kicker">${t('A SMALL CANVAS', 'مساحة للإبداع')}</span><h2>${t('Make something yours.', 'اصنع شيئاً يخصك.')}</h2><p>${t('Build visually or edit HTML, then install your app locally. App runtime data is temporary. Only run code you trust.', 'صمّم واجهتك أو حرر HTML ثم ثبّت تطبيقك محلياً. بيانات التطبيق مؤقتة. شغّل الكود الموثوق فقط.')}</p></div><div class="studio-layout"><textarea class="code-editor" spellcheck="false" aria-label="HTML">&lt;style&gt;body { font-family: system-ui; padding: 24px; color: #34435a; }&lt;/style&gt;\n&lt;h1&gt;Hello, world.&lt;/h1&gt;\n&lt;p&gt;Make something wonderful.&lt;/p&gt;</textarea><iframe title="${t('Sandboxed app preview', 'معاينة التطبيق المعزولة')}" sandbox="allow-scripts"></iframe></div><button class="primary-button run-button">${t('Run preview', 'تشغيل المعاينة')} ${icon('arrow', 17)}</button>`;
     const editor = body.querySelector('textarea')!; const frame = body.querySelector('iframe')!;
     if (state.studioHtml !== null) editor.value = state.studioHtml;
     let editorRevision = 0;
@@ -167,10 +197,41 @@ function renderApp(app: App) {
       editor.value = createTemplate(template.id as TemplateId, name);
       state.studioHtml = editor.value; save(); frame.srcdoc = editor.value;
     });
+    const visual = document.createElement('section');
+    visual.className = 'template-panel';
+    visual.innerHTML = `<h3>${t('Visual builder', 'منشئ الواجهات')}</h3><p>${t('Start a new visual document. Builder changes replace the code editor; manually edited code cannot be imported into the builder. Counter data resets on reload.', 'ابدأ مستنداً مرئياً جديداً. تغييرات المنشئ تستبدل الكود الحالي؛ لا يمكن تحويل الكود المعدل إلى عناصر مرئية. بيانات العداد مؤقتة.')}</p><button type="button" class="secondary-button start-builder">${t('Start visual builder', 'بدء المنشئ المرئي')}</button><div class="visual-builder"></div>`;
+    body.insertBefore(visual, body.querySelector('.studio-layout'));
+    visual.querySelector('.start-builder')!.addEventListener('click', event => {
+      if (!window.confirm(t('Replace the current document with a new visual design?', 'هل تريد استبدال المستند الحالي بتصميم مرئي جديد؟'))) return;
+      (event.currentTarget as HTMLButtonElement).remove();
+      mountVisualBuilder(visual.querySelector<HTMLElement>('.visual-builder')!, state.language, html => {
+        editorRevision++; editor.value = html; state.studioHtml = html; void save(); frame.srcdoc = html;
+      });
+    });
     const controls = document.createElement('div');
     controls.className = 'studio-controls';
-    controls.innerHTML = `<button class="secondary-button" type="button" data-export>${t('Export HTML', 'تصدير HTML')}</button><button class="secondary-button" type="button" data-import>${t('Import HTML', 'استيراد HTML')}</button><input type="file" accept=".html,.htm,text/html" hidden>`;
+    controls.innerHTML = `<button class="secondary-button" type="button" data-install>${t('Install app', 'تثبيت التطبيق')}</button><button class="secondary-button" type="button" data-export>${t('Export HTML', 'تصدير HTML')}</button><button class="secondary-button" type="button" data-import>${t('Import HTML', 'استيراد HTML')}</button><input type="file" accept=".html,.htm,text/html" hidden>`;
     body.append(controls);
+    controls.querySelector<HTMLButtonElement>('[data-install]')!.addEventListener('click', async event => {
+      const button = event.currentTarget as HTMLButtonElement;
+      if (state.installedApps.length >= 20 || editor.value.length > 200_000) {
+        toast(t('Limit: 20 apps and 200,000 characters per app', 'الحد: ٢٠ تطبيقاً و٢٠٠ ألف حرف لكل تطبيق')); return;
+      }
+      const name = window.prompt(t('Name your app (up to 60 characters)', 'اسم التطبيق (حتى ٦٠ حرفاً)'), t('My app', 'تطبيقي'))?.trim().slice(0, 60);
+      if (!name) return;
+      if (!window.confirm(t('Install this HTML? Only install code you trust. It may use the network, and app data will reset on close.', 'تثبيت هذا الكود؟ ثبّت الكود الموثوق فقط. قد يستخدم الشبكة، وبيانات التطبيق تُمسح عند إغلاقه.'))) return;
+      button.disabled = true;
+      const app = { id: `app-${Date.now()}-${Math.random().toString(36).slice(2)}`, name, html: editor.value };
+      state.installedApps.push(app);
+      const success = await save();
+      if (!success) {
+        state.installedApps = state.installedApps.filter(item => item.id !== app.id);
+        button.disabled = false; return;
+      }
+      selectedAppId = app.id;
+      if (body.isConnected) { renderShell(); openApp('custom'); }
+      if (storage.name === 'Memory') toast(t('Installed for this session only', 'مثبت لهذه الجلسة فقط'));
+    });
     controls.querySelector('[data-export]')!.addEventListener('click', () => {
       const url = URL.createObjectURL(new Blob([editor.value], { type: 'text/html;charset=utf-8' }));
       const link = document.createElement('a'); link.href = url; link.download = 'nova-project.html'; link.click();
