@@ -1,0 +1,142 @@
+import './style.css';
+import { NAME, parseState, type State } from './model';
+import { createStorage } from './storage';
+
+async function boot() {
+type App = 'notes' | 'tasks' | 'studio' | 'settings' | 'about';
+const icons: Record<string, string> = {
+  spark: '<path d="M12 2c1.2 5.8 3.2 7.8 9 10-5.8 1.2-7.8 3.2-9 10-1.2-5.8-3.2-7.8-9-10C8.8 9.8 10.8 7.8 12 2Z"/>',
+  notes: '<path d="M5 3h14v18H5z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  tasks: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m7 12 3 3 7-7"/>',
+  studio: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 4l-4 16"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19 13.5v-3l-2-.6-.7-1.6 1-1.8-2.1-2.1-1.8 1-1.6-.7L11.5 3h-3l-.6 2-1.6.7-1.8-1-2.1 2.1 1 1.8-.7 1.6-2 .6v3l2 .6.7 1.6-1 1.8 2.1 2.1 1.8-1 1.6.7.6 2h3l.6-2 1.6-.7 1.8 1 2.1-2.1-1-1.8.7-1.6z" transform="translate(2) scale(.85 1)"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
+  arrow: '<path d="M5 12h14M14 7l5 5-5 5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  wifi: '<path d="M3 9a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0M9 15a4 4 0 0 1 6 0M12 19h.01"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+};
+const icon = (name: string, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] ?? icons.spark}</svg>`;
+const root = document.querySelector<HTMLDivElement>('#app');
+if (!root) throw new Error('Missing application root');
+const storage = await createStorage();
+let state: State;
+try { state = parseState(await storage.get('state.json')); } catch { state = parseState(null); }
+let saveQueue = Promise.resolve();
+function save() {
+  const snapshot = JSON.stringify(state);
+  saveQueue = saveQueue.then(() => storage.set('state.json', snapshot)).catch(() => { toast(t('Could not save changes', 'تعذر حفظ التغييرات')); });
+}
+function t(en: string, ar: string) { return state.language === 'ar' ? ar : en; }
+function escapeHtml(value: string) { return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;'); }
+function appName(app: App) {
+  return ({ notes: t('Notes', 'الملاحظات'), tasks: t('Tasks', 'المهام'), studio: 'Nova Studio', settings: t('Settings', 'الإعدادات'), about: t('About', 'حول النظام') })[app];
+}
+const apps: App[] = ['notes', 'tasks', 'studio', 'settings'];
+let current: App | null = null;
+function appButton(app: App, large = false) {
+  return `<button class="app-tile ${large ? 'large' : ''}" data-open="${app}" aria-label="${appName(app)}"><span class="app-icon ${app}">${icon(app, large ? 27 : 23)}</span><span>${appName(app)}</span></button>`;
+}
+function renderShell() {
+  document.documentElement.lang = state.language;
+  document.documentElement.dir = state.language === 'ar' ? 'rtl' : 'ltr';
+  document.documentElement.dataset.theme = state.theme;
+  root!.innerHTML = `<div class="workspace">
+    <aside class="sidebar"><div class="brand"><span class="brand-mark">${icon('spark', 20)}</span><span>${NAME}<small>YOUR PERSONAL SPACE</small></span></div>
+      <div class="side-label">${t('WORKSPACE', 'مساحة العمل')}</div>
+      <nav aria-label="${t('Main navigation', 'التنقل الرئيسي')}"><button class="nav-item active" data-home>${icon('grid')}<span>${t('Overview', 'نظرة عامة')}</span></button>${apps.map(app => `<button class="nav-item" data-open="${app}">${icon(app)}<span>${appName(app)}</span></button>`).join('')}</nav>
+      <div class="side-bottom"><div class="side-note"><span class="side-note-icon">${icon('spark', 17)}</span><strong>${t('A little space for big ideas.', 'مساحة صغيرة لأفكار كبيرة.')}</strong><p>${t('Made for a more mindful way to work.', 'صُممت لتعمل براحة وتركيز.')}</p></div><button class="profile" data-open="about"><span class="avatar">N</span><span><strong>${t('Your workspace', 'مساحتك الخاصة')}</strong><small>${t('Personal space', 'مساحة شخصية')}</small></span>${icon('arrow', 16)}</button></div>
+    </aside>
+    <main class="main"><header class="topbar"><div class="breadcrumb">${t('Workspace', 'مساحة العمل')} <span>/</span> <strong>${t('Overview', 'نظرة عامة')}</strong></div><div class="top-actions"><span class="online">${icon('wifi', 16)} <span id="connection"></span></span><button class="icon-button" id="theme-button" aria-label="${t('Toggle theme', 'تغيير المظهر')}">${icon('sun', 19)}</button><span class="top-avatar">N</span></div></header>
+      <div class="content"><div class="welcome-row"><div><div class="eyebrow"><span class="eyebrow-dot"></span>${t('YOUR SPACE, YOUR PACE', 'مساحتك، على طريقتك')}</div><h1>${t('Make room for', 'مساحة أوسع')}<br><em>${t('what matters.', 'لما يهمك.')}</em></h1><p class="subtitle">${t('A little more clarity for everything you do.', 'وضوح أكثر لكل ما تفعله.')}</p></div><div class="date-card"><span>${t('TODAY IS', 'اليوم')}</span><strong id="day"></strong><small id="date"></small></div></div>
+        <div class="section-heading"><div><span class="section-kicker">01 / ${t('YOUR WORKSPACE', 'مساحة العمل')}</span><h2>${t('Everything in its place.', 'كل شيء في مكانه.')}</h2></div><span class="heading-note">${t('A thoughtful start to your day', 'بداية هادئة ليومك')}</span></div>
+        <div class="dashboard"><div class="feature-card"><div class="feature-top"><span class="pill">${icon('spark', 13)} ${t('A FRESH PERSPECTIVE', 'نظرة جديدة')}</span><span class="feature-number">01 — 04</span></div><div class="feature-content"><div><h3>${t('A quieter kind<br>of productivity.', 'إنتاجية<br>بهدوء أكثر.')}</h3><p>${t('Collect your thoughts, make a little progress, and find your flow.', 'اجمع أفكارك، أحرز تقدماً، واعثر على إيقاعك.')}</p><button class="primary-button" data-open="notes">${t('Start with a note', 'ابدأ بملاحظة')} ${icon('arrow', 17)}</button></div><div class="abstract-art" aria-hidden="true"><div class="art-circle"></div><div class="art-arch"></div><div class="art-sun"></div><div class="art-line"></div><span>FORM &amp; FLOW<br>NO. 001</span></div></div><div class="feature-footer"><span>${icon('spark', 15)} ${t('A space to think clearly', 'مساحة للتفكير بوضوح')}</span><span>${t('MADE FOR YOU', 'صُممت لك')}</span></div></div>
+          <div class="right-cards"><button class="quick-card" data-open="tasks"><div class="card-icon tasks">${icon('tasks', 21)}</div><span class="card-arrow">${icon('arrow', 19)}</span><h3>${t('A little progress', 'تقدم صغير')}</h3><p>${t('Keep the important things close.', 'احتفظ بما يهمك قريباً.')}</p><span class="card-meta" id="task-summary"></span></button><button class="quick-card studio-card" data-open="studio"><div class="card-icon studio">${icon('studio', 21)}</div><span class="card-arrow">${icon('arrow', 19)}</span><h3>${t('Make something', 'اصنع شيئاً')}</h3><p>${t('A small canvas for your ideas.', 'مساحة صغيرة لأفكارك.')}</p><span class="card-meta">${t('OPEN STUDIO', 'افتح الاستوديو')} ${icon('arrow', 14)}</span></button></div></div>
+        <div class="section-heading apps-heading"><div><span class="section-kicker">02 / ${t('THE ESSENTIALS', 'الأساسيات')}</span><h2>${t('Your everyday apps.', 'تطبيقاتك اليومية.')}</h2></div><span class="heading-note">${t('Simple tools, more possibilities', 'أدوات بسيطة، وإمكانيات أكثر')}</span></div><div class="app-grid">${apps.map(app => appButton(app, true)).join('')}</div>
+        <footer><span>${icon('spark', 14)} ${NAME} <span class="footer-divider">/</span> ${t('A little space of your own.', 'مساحة صغيرة خاصة بك.')}</span><span>${t('DESIGNED FOR THE EVERYDAY', 'مصمم لكل يوم')}</span></footer>
+      </div></main><div class="mobile-dock">${apps.map(app => appButton(app)).join('')}</div><div id="modal-root"></div><div id="toast" role="status" aria-live="polite"></div></div>`;
+  root!.querySelectorAll<HTMLElement>('[data-open]').forEach(button => button.addEventListener('click', () => openApp(button.dataset.open as App)));
+  root!.querySelector('[data-home]')?.addEventListener('click', closeApp);
+  root!.querySelector('#theme-button')?.addEventListener('click', () => { state.theme = state.theme === 'light' ? 'dark' : 'light'; save(); renderShell(); });
+  updateStatus(); updateTaskSummary();
+}
+function updateStatus() {
+  const online = root!.querySelector('#connection');
+  if (online) online.textContent = navigator.onLine ? t('Online', 'متصل') : t('Offline', 'غير متصل');
+  const now = new Date();
+  const day = root!.querySelector('#day'); const date = root!.querySelector('#date');
+  const locale = state.language === 'ar' ? 'ar' : 'en';
+  if (day) day.textContent = new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(now);
+  if (date) date.textContent = new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', year: 'numeric' }).format(now);
+}
+function updateTaskSummary() {
+  const el = root!.querySelector('#task-summary');
+  if (el) el.textContent = `${state.tasks.filter(task => !task.done).length} ${t('TO DO', 'مهام متبقية')}`;
+}
+function toast(message: string) {
+  const el = root!.querySelector('#toast'); if (!el) return;
+  el.textContent = message; el.classList.add('visible');
+  window.setTimeout(() => el.classList.remove('visible'), 3500);
+}
+function closeApp() { current = null; const target = root!.querySelector('#modal-root'); if (target) target.innerHTML = ''; updateTaskSummary(); }
+function openApp(app: App) {
+  current = app;
+  const target = root!.querySelector<HTMLDivElement>('#modal-root'); if (!target) return;
+  target.innerHTML = `<div class="modal-backdrop"><section class="window" role="dialog" aria-modal="true" aria-label="${appName(app)}"><header class="window-header"><div class="window-title"><span class="window-icon ${app}">${icon(app === 'about' ? 'info' : app, 17)}</span><strong>${appName(app)}</strong></div><button class="icon-button close" aria-label="${t('Close', 'إغلاق')}">${icon('close')}</button></header><div class="window-body" id="window-body"></div></section></div>`;
+  target.querySelector('.close')?.addEventListener('click', closeApp);
+  target.querySelector('.modal-backdrop')?.addEventListener('click', event => { if (event.target === event.currentTarget) closeApp(); });
+  renderApp(app);
+  target.querySelector<HTMLButtonElement>('.close')?.focus();
+}
+function renderApp(app: App) {
+  const body = root!.querySelector<HTMLDivElement>('#window-body'); if (!body) return;
+  if (app === 'notes') {
+    body.innerHTML = `<div class="app-intro"><span class="section-kicker">${t('A PLACE TO THINK', 'مساحة للتفكير')}</span><h2>${t('A note to yourself.', 'ملاحظة لنفسك.')}</h2><p>${t('Your thoughts are saved on this device as you write.', 'تُحفظ أفكارك على هذا الجهاز أثناء الكتابة.')}</p></div><textarea class="notes-editor" aria-label="${t('Your notes', 'ملاحظاتك')}" placeholder="${t('Start writing something...', 'ابدأ الكتابة...')}"></textarea><div class="save-caption">${icon('spark', 14)} ${t('Saved locally on this device', 'محفوظة محلياً على هذا الجهاز')}</div>`;
+    const textarea = body.querySelector('textarea')!; textarea.value = state.notes;
+    textarea.addEventListener('input', () => { state.notes = textarea.value; save(); });
+  } else if (app === 'tasks') {
+    body.innerHTML = `<div class="app-intro"><span class="section-kicker">${t('ONE THING AT A TIME', 'شيء واحد في كل مرة')}</span><h2>${t('Make a little progress.', 'أحرز تقدماً صغيراً.')}</h2><p>${t('A simple list for the things on your mind.', 'قائمة بسيطة للأشياء التي تشغل بالك.')}</p></div><form class="task-form"><input maxlength="200" required aria-label="${t('New task', 'مهمة جديدة')}" placeholder="${t('Add something to your list', 'أضف مهمة إلى قائمتك')}"><button class="primary-button" aria-label="${t('Add task', 'إضافة مهمة')}">${icon('plus', 18)}</button></form><div class="task-list"></div>`;
+    const list = body.querySelector<HTMLDivElement>('.task-list')!;
+    const draw = () => {
+      list.innerHTML = state.tasks.length ? state.tasks.map(task => `<div class="task-row"><label><input type="checkbox" data-check="${escapeHtml(task.id)}" ${task.done ? 'checked' : ''}><span class="${task.done ? 'done' : ''}">${escapeHtml(task.text)}</span></label><button class="icon-button" data-delete="${escapeHtml(task.id)}" aria-label="${t('Delete task', 'حذف المهمة')}">${icon('trash', 17)}</button></div>`).join('') : `<div class="empty-state">${t('Your list is clear. Make space for what matters.', 'قائمتك فارغة. خصص وقتاً لما يهمك.')}</div>`;
+      list.querySelectorAll<HTMLInputElement>('[data-check]').forEach(input => input.addEventListener('change', () => { const task = state.tasks.find(item => item.id === input.dataset.check); if (task) task.done = input.checked; save(); draw(); }));
+      list.querySelectorAll<HTMLButtonElement>('[data-delete]').forEach(button => button.addEventListener('click', () => { state.tasks = state.tasks.filter(item => item.id !== button.dataset.delete); save(); draw(); }));
+    };
+    body.querySelector('form')!.addEventListener('submit', event => { event.preventDefault(); const input = body.querySelector('input')!; const text = input.value.trim(); if (!text) return; state.tasks.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, text, done: false }); input.value = ''; save(); draw(); }); draw();
+  } else if (app === 'studio') {
+    body.innerHTML = `<div class="app-intro"><span class="section-kicker">${t('A SMALL CANVAS', 'مساحة للإبداع')}</span><h2>${t('Make something yours.', 'اصنع شيئاً يخصك.')}</h2><p>${t('Edit HTML and run it in an isolated preview. This early studio does not install apps or provide system APIs.', 'حرر HTML وشغّله في معاينة معزولة. هذا الإصدار المبكر لا يثبت التطبيقات ولا يوفر واجهات النظام.')}</p></div><div class="studio-layout"><textarea class="code-editor" spellcheck="false" aria-label="HTML">&lt;style&gt;body { font-family: system-ui; padding: 24px; color: #34435a; }&lt;/style&gt;\n&lt;h1&gt;Hello, world.&lt;/h1&gt;\n&lt;p&gt;Make something wonderful.&lt;/p&gt;</textarea><iframe title="${t('Sandboxed app preview', 'معاينة التطبيق المعزولة')}" sandbox="allow-scripts"></iframe></div><button class="primary-button run-button">${t('Run preview', 'تشغيل المعاينة')} ${icon('arrow', 17)}</button>`;
+    const editor = body.querySelector('textarea')!; const frame = body.querySelector('iframe')!;
+    const run = () => { frame.srcdoc = editor.value; }; body.querySelector('.run-button')!.addEventListener('click', run); run();
+  } else if (app === 'settings') {
+    body.innerHTML = `<div class="app-intro"><span class="section-kicker">${t('MAKE IT YOURS', 'اجعلها لك')}</span><h2>${t('A space that feels like you.', 'مساحة تشبهك.')}</h2><p>${t('A few simple ways to make this space your own.', 'طرق بسيطة لتخصيص مساحتك.')}</p></div><div class="setting-row"><div><strong>${t('Appearance', 'المظهر')}</strong><p>${t('Choose a light or dark workspace.', 'اختر مظهراً فاتحاً أو داكناً.')}</p></div><select id="theme" aria-label="${t('Appearance', 'المظهر')}"><option value="light">${t('Light', 'فاتح')}</option><option value="dark">${t('Dark', 'داكن')}</option></select></div><div class="setting-row"><div><strong>${t('Language', 'اللغة')}</strong><p>${t('Change the language and reading direction.', 'تغيير اللغة واتجاه القراءة.')}</p></div><select id="language" aria-label="${t('Language', 'اللغة')}"><option value="en">English</option><option value="ar">العربية</option></select></div><div class="setting-row"><div><strong>${t('Storage', 'التخزين')}</strong><p>${t('Your notes and tasks stay on this device.', 'تبقى ملاحظاتك ومهامك على هذا الجهاز.')}</p></div><span class="storage-label">${storage.name}</span></div>${storage.name === 'Memory' ? `<p class="warning">${t('Persistent storage is unavailable. Changes will be lost when this page closes.', 'التخزين الدائم غير متاح. ستفقد التغييرات عند إغلاق الصفحة.')}</p>` : ''}`;
+    const theme = body.querySelector<HTMLSelectElement>('#theme')!; theme.value = state.theme;
+    theme.addEventListener('change', () => { state.theme = theme.value === 'dark' ? 'dark' : 'light'; save(); renderShell(); openApp('settings'); });
+    const language = body.querySelector<HTMLSelectElement>('#language')!; language.value = state.language;
+    language.addEventListener('change', () => { state.language = language.value === 'ar' ? 'ar' : 'en'; save(); renderShell(); openApp('settings'); });
+  } else {
+    body.innerHTML = `<div class="app-intro"><span class="section-kicker">${NAME.toUpperCase()} / 0.1</span><h2>${t('A little space of your own.', 'مساحة صغيرة خاصة بك.')}</h2><p>${t('An early, offline-capable browser workspace. Notes, tasks, settings, and a sandboxed HTML preview are available today.', 'مساحة عمل مبكرة للمتصفح تدعم العمل دون اتصال. تتوفر حالياً الملاحظات والمهام والإعدادات ومعاينة HTML المعزولة.')}</p><p>${t('This is not a native operating system. Browser storage may be cleared by the browser or user.', 'هذا ليس نظام تشغيل أصلياً. قد يحذف المتصفح أو المستخدم بيانات التخزين.')}</p></div>`;
+  }
+}
+renderShell();
+window.addEventListener('online', updateStatus); window.addEventListener('offline', updateStatus);
+window.addEventListener('keydown', event => { if (event.key === 'Escape' && current) closeApp(); });
+if (import.meta.env.MODE !== 'single' && 'serviceWorker' in navigator && location.protocol !== 'file:') {
+  {
+    void navigator.serviceWorker.register('./sw.js', { scope: './' }).then(registration => {
+      const showUpdate = () => {
+        if (!registration.waiting || !navigator.serviceWorker.controller) return;
+        const el = root!.querySelector<HTMLDivElement>('#toast'); if (!el) return;
+        el.innerHTML = `${t('Update ready', 'تحديث جاهز')} <button id="update-now">${t('Reload', 'إعادة التحميل')}</button>`; el.classList.add('visible');
+        el.querySelector('#update-now')?.addEventListener('click', () => registration.waiting?.postMessage('SKIP_WAITING'));
+      };
+      showUpdate(); registration.addEventListener('updatefound', () => registration.installing?.addEventListener('statechange', showUpdate));
+      let refreshing = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (!refreshing) { refreshing = true; location.reload(); } });
+    }).catch(() => { /* The workspace remains usable without offline caching. */ });
+  }
+}
+}
+void boot();

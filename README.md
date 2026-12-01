@@ -1,1 +1,37 @@
-# NoorOS
+# NovaOS
+
+A small, offline-capable personal workspace for the browser. This repository is an **early foundation**, not a complete operating system. It currently provides local notes, a task list, light and dark themes, Arabic and English, and an isolated HTML preview. No account or server is required.
+
+## Getting started
+
+Requires Node.js 22 and npm.
+
+```sh
+npm ci
+npm run dev
+npm run typecheck
+npm test
+npm run build
+```
+
+The PWA build is in `dist/`. `dist-single/nova.html` is a standalone HTML build; browser storage may be unavailable when opened directly from a file, in which case data is only held in memory. The single-file build is not a PWA.
+
+## Storage and privacy
+
+NovaOS requests persistent browser storage, then attempts OPFS, IndexedDB, and finally memory. Persistent storage is not guaranteed: browsers and users can delete site data. The UI reports the active storage backend. Notes and tasks are unencrypted; do not use them for sensitive information. The Studio preview uses an iframe with `sandbox="allow-scripts"` and no `allow-same-origin`. It is not a complete permission system or a secure application distribution platform: previewed code may still make network requests, so only run trusted code.
+
+The service worker precaches the build and serves cached assets while checking for updates. A waiting update can be activated by the user. Offline support requires a successful first visit over HTTPS or localhost and a browser that supports service workers. The first load cannot work offline.
+
+## Deployment
+
+The Pages workflow builds and tests on pushes to `main` and can be run manually. In GitHub repository settings, choose **Pages → Source → GitHub Actions**. The site is served at `https://<owner>.github.io/<repository>/`. For a custom domain, configure it in Pages and DNS and include a `CNAME` file in `public/`. Push changes to `main` to deploy an update. A `v*` tag triggers a release with the standalone HTML and site ZIP.
+
+The project uses relative asset paths for project Pages. GitHub Pages is static hosting: it cannot supply a server-side web proxy or arbitrary response headers. No cross-origin isolation workaround, proxy, or chess engine is included.
+
+## Compatibility and scope
+
+The layout is responsive and uses safe-area insets. Current Chrome, Edge, Firefox, and Safari should support the core UI; OPFS, persistent storage, installation, and offline support vary by browser and context. These browsers and device sizes have not yet been exhaustively tested. There is no native OS kernel, POSIX shell, chess engine, game center, advanced window manager, encrypted multiuser storage, full NovaStudio, or personal proxy. `Nova Studio` is only an HTML preview, not the requested visual app builder. See `CHANGELOG.md` for the current scope.
+
+## License
+
+MIT; see `LICENSE`. Build-time tools are installed locally through npm under their respective licenses. There are no runtime package dependencies or CDN assets.
