@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added three editable Studio starter templates and keyboard focus handling for dialogs.
+- Kept precached shell assets version-consistent when updating the service worker.
+- Prevented saves after a storage read failure, to avoid overwriting data that could not be loaded.
+
 - Added a basic calculator with a bounded arithmetic parser and support for Arabic digits.
 - Added Studio document autosave and HTML import/export.
 

@@ -1,6 +1,6 @@
 # NovaOS
 
-A small, offline-capable personal workspace for the browser. This repository is an **early foundation**, not a complete operating system. It currently provides local notes, a task list, a basic calculator, light and dark themes, Arabic and English, and an isolated HTML preview with local autosave and HTML import/export. No account or server is required.
+A small, offline-capable personal workspace for the browser. This repository is an **early foundation**, not a complete operating system. It currently provides local notes, a task list, a basic calculator, light and dark themes, Arabic and English, and an isolated HTML preview with local autosave, HTML import/export and three starter templates. No account or server is required.
 
 ## Getting started
 
@@ -18,9 +18,9 @@ The PWA build is in `dist/`. `dist-single/nova.html` is a standalone HTML build;
 
 ## Storage and privacy
 
-NovaOS requests persistent browser storage, then attempts OPFS, IndexedDB, and finally memory. Persistent storage is not guaranteed: browsers and users can delete site data. The UI reports the active storage backend. Notes, tasks, and the Studio document are unencrypted; do not use them for sensitive information. The Studio preview uses an iframe with `sandbox="allow-scripts"` and no `allow-same-origin`. It is not a complete permission system or a secure application distribution platform: previewed code may still make network requests, so only run trusted code.
+NovaOS requests persistent browser storage, then attempts OPFS, IndexedDB, and finally memory. Persistent storage is not guaranteed: browsers and users can delete site data. The UI reports the active storage backend. Notes, tasks, and the Studio document are unencrypted; do not use them for sensitive information. The Studio preview uses an iframe with `sandbox="allow-scripts"` and no `allow-same-origin`. It is not a complete permission system or a secure application distribution platform: previewed code may still make network requests, so only run trusted code. Template preview state is temporary and resets when the preview is reloaded.
 
-The service worker precaches the build and serves cached assets while checking for updates. A waiting update can be activated by the user. Offline support requires a successful first visit over HTTPS or localhost and a browser that supports service workers. The first load cannot work offline.
+The service worker precaches a version-matched application shell and uses stale-while-revalidate for other same-origin requests. The browser checks for service worker updates separately. A waiting update can be activated by the user. Offline support requires a successful first visit over HTTPS or localhost and a browser that supports service workers. The first load cannot work offline.
 
 ## Deployment
 

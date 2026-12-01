@@ -12,3 +12,11 @@
 .studio-controls { display: inline-flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0 8px; }
 .secondary-button { padding: 10px 14px; font-size: 11px; font-weight: 650; }
 .import-label { display: inline-flex; align-items: center; cursor: pointer; }
+
+.template-panel { margin: 0 0 18px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.template-panel h3 { font: normal 20px Georgia, serif; }
+.template-panel p { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 8px 0; }
+.template-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.template-fields label { display: grid; flex: 1 1 150px; gap: 5px; font-size: 12px; }
+.template-fields input, .template-fields select { min-width: 0; min-height: 44px; padding: 8px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+@media (max-height: 500px) { .modal-backdrop { padding: 8px; } .window { max-height: calc(100dvh - 16px); } .window-body { padding: 16px; } }

@@ -2,6 +2,7 @@ import './style.css';
 import { NAME, parseState, type State } from './model';
 import { createStorage } from './storage';
 import { calculate } from './calculator';
+import { createTemplate, studioTemplates, type TemplateId } from './studio-templates';
 
 async function boot() {
 type App = 'calculator' | 'notes' | 'tasks' | 'studio' | 'settings' | 'about';
@@ -27,9 +28,11 @@ const root = document.querySelector<HTMLDivElement>('#app');
 if (!root) throw new Error('Missing application root');
 const storage = await createStorage();
 let state: State;
-try { state = parseState(await storage.get('state.json')); } catch { state = parseState(null); }
+let storageReadFailed = false;
+try { state = parseState(await storage.get('state.json')); } catch { state = parseState(null); storageReadFailed = true; }
 let saveQueue = Promise.resolve();
 function save() {
+  if (storageReadFailed) { toast(t('Storage could not be read; changes cannot be saved', 'تعذرت قراءة التخزين؛ لا يمكن حفظ التغييرات')); return; }
   const snapshot = JSON.stringify(state);
   saveQueue = saveQueue.then(() => storage.set('state.json', snapshot)).catch(() => { toast(t('Could not save changes', 'تعذر حفظ التغييرات')); });
 }
@@ -40,6 +43,7 @@ function appName(app: App) {
 }
 const apps: App[] = ['notes', 'tasks', 'calculator', 'studio', 'settings'];
 let current: App | null = null;
+let previousFocus: HTMLElement | null = null;
 function appButton(app: App, large = false) {
   return `<button class="app-tile ${large ? 'large' : ''}" data-open="${app}" aria-label="${appName(app)}"><span class="app-icon ${app}">${icon(app, large ? 27 : 23)}</span><span>${appName(app)}</span></button>`;
 }
@@ -84,8 +88,9 @@ function toast(message: string) {
   el.textContent = message; el.classList.add('visible');
   window.setTimeout(() => el.classList.remove('visible'), 3500);
 }
-function closeApp() { current = null; const target = root!.querySelector('#modal-root'); if (target) target.innerHTML = ''; updateTaskSummary(); }
+function closeApp() { current = null; const target = root!.querySelector('#modal-root'); if (target) target.innerHTML = ''; updateTaskSummary(); if (previousFocus?.isConnected) previousFocus.focus(); previousFocus = null; }
 function openApp(app: App) {
+  if (!current && document.activeElement instanceof HTMLElement) previousFocus = document.activeElement;
   current = app;
   const target = root!.querySelector<HTMLDivElement>('#modal-root'); if (!target) return;
   target.innerHTML = `<div class="modal-backdrop"><section class="window" role="dialog" aria-modal="true" aria-label="${appName(app)}"><header class="window-header"><div class="window-title"><span class="window-icon ${app}">${icon(app === 'about' ? 'info' : app, 17)}</span><strong>${appName(app)}</strong></div><button class="icon-button close" aria-label="${t('Close', 'إغلاق')}">${icon('close')}</button></header><div class="window-body" id="window-body"></div></section></div>`;
@@ -97,7 +102,7 @@ function openApp(app: App) {
 function renderApp(app: App) {
   const body = root!.querySelector<HTMLDivElement>('#window-body'); if (!body) return;
   if (app === 'notes') {
-    body.innerHTML = `<div class="app-intro"><span class="section-kicker">${t('A PLACE TO THINK', 'مساحة للتفكير')}</span><h2>${t('A note to yourself.', 'ملاحظة لنفسك.')}</h2><p>${t('Your thoughts are saved on this device as you write.', 'تُحفظ أفكارك على هذا الجهاز أثناء الكتابة.')}</p></div><textarea class="notes-editor" aria-label="${t('Your notes', 'ملاحظاتك')}" placeholder="${t('Start writing something...', 'ابدأ الكتابة...')}"></textarea><div class="save-caption">${icon('spark', 14)} ${t('Saved locally on this device', 'محفوظة محلياً على هذا الجهاز')}</div>`;
+    body.innerHTML = `<div class="app-intro"><span class="section-kicker">${t('A PLACE TO THINK', 'مساحة للتفكير')}</span><h2>${t('A note to yourself.', 'ملاحظة لنفسك.')}</h2><p>${t('Your thoughts are saved on this device as you write.', 'تُحفظ أفكارك على هذا الجهاز أثناء الكتابة.')}</p></div><textarea class="notes-editor" aria-label="${t('Your notes', 'ملاحظاتك')}" placeholder="${t('Start writing something...', 'ابدأ الكتابة...')}"></textarea><div class="save-caption">${icon('spark', 14)} ${t(storageReadFailed ? 'Storage unavailable; changes cannot be saved' : storage.name === 'Memory' ? 'Temporary: changes are lost when the page closes' : 'Saved locally on this device', storageReadFailed ? 'التخزين غير متاح؛ لا يمكن حفظ التغييرات' : storage.name === 'Memory' ? 'مؤقت: ستفقد التغييرات عند إغلاق الصفحة' : 'محفوظة محلياً على هذا الجهاز')}</div>`;
     const textarea = body.querySelector('textarea')!; textarea.value = state.notes;
     textarea.addEventListener('input', () => { state.notes = textarea.value; save(); });
   } else if (app === 'tasks') {
@@ -139,6 +144,29 @@ function renderApp(app: App) {
     if (state.studioHtml !== null) editor.value = state.studioHtml;
     let editorRevision = 0;
     editor.addEventListener('input', () => { editorRevision++; state.studioHtml = editor.value; save(); });
+    const generator = document.createElement('section');
+    generator.className = 'template-panel';
+    generator.innerHTML = `<h3>${t('Start from a template', 'ابدأ من قالب')}</h3>
+      <p>${t('Creating a template replaces the current document. Preview data is temporary.', 'إنشاء قالب يستبدل المستند الحالي. بيانات المعاينة مؤقتة.')}</p>
+      <div class="template-fields"><label>${t('App name', 'اسم التطبيق')}<input maxlength="100" class="template-name" value="${t('My app', 'تطبيقي')}"></label>
+      <label>${t('Template', 'القالب')}<select class="template-select">${studioTemplates.map(template => `<option value="${template.id}">${state.language === 'ar' ? template.nameAr : template.name}</option>`).join('')}</select></label>
+      <button type="button" class="secondary-button create-template">${t('Create', 'إنشاء')}</button></div><p class="template-description"></p>`;
+    body.insertBefore(generator, body.querySelector('.studio-layout'));
+    const templateSelect = generator.querySelector<HTMLSelectElement>('.template-select')!;
+    const description = generator.querySelector<HTMLParagraphElement>('.template-description')!;
+    const describe = () => {
+      const template = studioTemplates.find(item => item.id === templateSelect.value);
+      description.textContent = template ? (state.language === 'ar' ? template.descriptionAr : template.description) : '';
+    };
+    templateSelect.addEventListener('change', describe); describe();
+    generator.querySelector('.create-template')!.addEventListener('click', () => {
+      const template = studioTemplates.find(item => item.id === templateSelect.value);
+      if (!template || !window.confirm(t('Replace the current document?', 'هل تريد استبدال المستند الحالي؟'))) return;
+      const name = generator.querySelector<HTMLInputElement>('.template-name')!.value;
+      editorRevision++;
+      editor.value = createTemplate(template.id as TemplateId, name);
+      state.studioHtml = editor.value; save(); frame.srcdoc = editor.value;
+    });
     const controls = document.createElement('div');
     controls.className = 'studio-controls';
     controls.innerHTML = `<button class="secondary-button" type="button" data-export>${t('Export HTML', 'تصدير HTML')}</button><button class="secondary-button" type="button" data-import>${t('Import HTML', 'استيراد HTML')}</button><input type="file" accept=".html,.htm,text/html" hidden>`;
@@ -175,9 +203,26 @@ function renderApp(app: App) {
   }
 }
 renderShell();
+if (storageReadFailed) toast(t('Storage could not be read; changes cannot be saved', 'تعذرت قراءة التخزين؛ لا يمكن حفظ التغييرات'));
 window.addEventListener('online', updateStatus); window.addEventListener('offline', updateStatus);
-window.addEventListener('keydown', event => { if (event.key === 'Escape' && current) closeApp(); });
-if (import.meta.env.MODE !== 'single' && 'serviceWorker' in navigator && location.protocol !== 'file:') {
+window.addEventListener('keydown', event => {
+  if (!current) return;
+  if (event.key === 'Escape') { closeApp(); return; }
+  if (event.key !== 'Tab') return;
+  const dialog = root!.querySelector<HTMLElement>('.window');
+  if (!dialog) return;
+  const items = Array.from(dialog.querySelectorAll<HTMLElement>(
+    'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])',
+  )).filter(item => item.getClientRects().length > 0);
+  const first = items[0]; const last = items[items.length - 1];
+  if (!first || !last) return;
+  if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+    event.preventDefault(); last.focus();
+  } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+    event.preventDefault(); first.focus();
+  }
+});
+if (import.meta.env.PROD && import.meta.env.MODE !== 'single' && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   {
     void navigator.serviceWorker.register('./sw.js', { scope: './' }).then(registration => {
       const showUpdate = () => {
